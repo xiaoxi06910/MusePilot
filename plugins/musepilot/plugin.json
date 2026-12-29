@@ -1,0 +1,29 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "musepilot",
+  "version": "0.1.0",
+  "description": "Receive explicit handoffs from Meta Muse, run isolated Codex text tasks and return results with a local task history.",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "MusePilot",
+        "shortDescription": "Review Muse prompts, Codex results and receipts",
+        "longDescription": "A Windows handoff for Muse and Codex. Compare the user's wording with the prepared prompt, follow real events, and inspect delivered files. Includes English and simplified Chinese instructions.",
+        "developerName": "MusePilot contributors",
+        "category": "Productivity",
+        "capabilities": [
+          "Read",
+          "Write"
+        ],
+        "defaultPrompt": [
+          "Connect MusePilot to my Muse side chat.",
+          "显示 MusePilot 最近的任务、提示词和交付记录。",
+          "Check whether MusePilot is receiving handoffs."
+        ],
+        "brandColor": "#006A56",
+        "composerIcon": "./assets/icon.png",
+        "logo": "./assets/icon.png"
+      }
+    }
+  }
+}
