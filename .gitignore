@@ -20,6 +20,8 @@ work/
 mail/
 deliveries/
 settings.json
+desktop.json
+sidebar.json
 session.lock
 report.html.tmp
 connected

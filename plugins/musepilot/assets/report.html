@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; style-src 'unsafe-inline'; script-src 'sha256-7S0DilWxdEsrePfB3GZlKxLZetKwfQ7beBmApEQgqu8='; img-src data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; font-src data:; style-src 'sha256-mP6wiLp6a6iKHS19WE96ToyzsSNV2rz5MsixnMr5QV0='; script-src 'sha256-HxeafIk6v6wM20IWrKZeU2OQMEdzyWj8yEh8UoZcTbg='; img-src data:; base-uri 'none'; form-action 'none'">
 <title>MusePilot</title>
 <style>
 /* Embedded Figtree typeface and its OFL.txt
@@ -170,6 +170,14 @@ dd+dt{margin-top:17px}
 dd:nth-of-type(2){border-left:3px solid #6bb9a8;padding-left:14px}
 h2.result{font-weight:630;font-size:clamp(19px,1.5vw,23px);line-height:1.4;margin-bottom:18px}
 .reply{margin:21px 0 12px}
+.reply-head{display:flex;align-items:baseline;justify-content:space-between;gap:5px 12px;flex-wrap:wrap}
+.reply-head .link{min-height:32px;font-size:15px}
+.source{margin-top:24px;border-top:1px solid var(--line)}
+.source summary{color:var(--green);font-weight:620;cursor:pointer;line-height:1.5;padding:13px 0}
+.source summary:focus-visible{outline:3px solid #008b82;outline-offset:3px}
+.source dl{padding:4px 0}
+.text-result{white-space:pre-wrap;overflow-wrap:anywhere;font-size:17px;line-height:1.75;margin-top:24px}
+.type{font-weight:630;color:var(--green)}
 .filename{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .link{color:var(--green);font-weight:620;text-decoration:underline;text-underline-offset:4px}
 table{border-spacing:0;border-collapse:collapse;width:100%;font-size:15px}
@@ -280,6 +288,9 @@ dt{color:var(--green)}
 @media(max-width:810px){
   #list{min-height:0;max-height:none}
   .tools{position:static}
+  .ts-proof[data-page=deliveries]{grid-template-areas:"title" "scope" "work" "actions" "tools"}
+  .text-result{font-size:16px;margin-top:16px}
+  .reply-head .link{min-height:44px}
   .timeline li{display:block}
   .timeline time{display:block;font-size:13px;margin-bottom:4px}
   .deliver th,.deliver td{min-width:3em}
@@ -325,7 +336,8 @@ const names = {
  turn:['开始处理','Started'], working:['处理中','Working'], completed:['已完成','Completed'],
  cancelling:['正停止','Stopping'], interrupting:['请求停止','Stop sent'], failed:['失败','Failed'],
  cancelled:['已取消','Cancelled'], uncertain:['待核实','Unverified'], paused:['已暂停','Paused'],
- phone:['手机','Phone'], computer:['电脑','Computer'], unknown:['不明','Unknown']
+ phone:['手机','Phone'], computer:['电脑','Computer'], unknown:['不明','Unknown'],
+ text:['文字结果','Text result'], file:['文件','File'], queued_in_app:['已投递到桌面会话','Sent to desktop session']
 };
 const label = key => Object.hasOwn(names,key) ? names[key][en ? 1 : 0] : String(key ?? '');
 const state = j => j.status === 'completed' && j.receipt ? j.receipt : j.status;
@@ -345,15 +357,27 @@ function button(text, action, cls, selected) {
 const option = (key,text) => {const x = row('option','',text); x.value = key; return x};
 const badge = j => row('span','state '+(Object.hasOwn(names,state(j)) ? state(j) : 'unknown'),label(state(j)));
 const time = stamp => String(stamp || '').slice(11,19);
+function deliveries(j) {
+ if(j.status!=='completed'||j.mode!=='task'||j.question?.trim())return [];
+ if(j.files?.length)return j.files.map(file=>({j,file}));
+ return typeof j.answer==='string'&&j.answer.trim()?[{j,text:true}]:[];
+}
 function showTitle() {
  $('title').focus({preventScroll:true});
  if(matchMedia('(max-width:810px)').matches || $('title').getBoundingClientRect().top<0) window.scrollTo(0,0);
 }
 function reset() { $('search').value = ''; $('filter').value = 'all'; }
+const views=new Map();
 function go(where, record=id, filename='', nav=false) {
- page=where; id=record; file=filename; tab='detail'; reset();
- $('list').scrollTop=0;
+ views.set(page,{id,file,tab,search:$('search').value,filter:$('filter').value,top:$('list').scrollTop});
+ const prior=views.get(where),restore=prior&&(nav||prior.id===record);
+ page=where; id=record; file=filename; tab='detail';
+ if(restore){
+  $('search').value=prior.search;$('filter').value=prior.filter;
+  if(nav){id=prior.id;file=prior.file;tab=prior.tab}
+ }else reset();
  render();
+ $('list').scrollTop=restore?prior.top:0;
  if(nav) $('navigation').querySelector('[aria-pressed=true]').focus();
  else showTitle();
 }
@@ -416,16 +440,24 @@ function compact(j,title,subtitle,action,selected,foot=badge(j)) {
 function linkTask(j,rel='') {
  return compact(j,rel+String(j.id),j.original,()=>go('tasks',j.id));
 }
-function details(j){
- const group=row('div'),words=row('dl');
+function request(j){
+ const words=row('dl');
  const add=(title,text)=>words.append(row('dt','',title),row('dd','',text||'—'));
- add(t('你的原话','Your request'),j.original);
+ add(j.origin==='computer'?t('电脑协作原文','Computer message'):t('你的原话','Your request'),j.original);
  add(t('Muse 整理的提示词','Prompt prepared by Muse'),j.prompt);
- group.append(words);
- if(j.answer)group.append(row('div','reply',row('div','label',t('Codex 回复','Codex reply')),row('p','result',j.answer)));
+ return words;
+}
+function details(j){
+ const group=row('div','',request(j)),items=deliveries(j);
+ if(j.answer){
+  const head=row('div','reply-head',row('div','label',t('Codex 回复','Codex reply')));
+  if(items[0]?.text)head.append(button(t('查看文字结果','View text result'),()=>go('deliveries',j.id),'link'));
+  group.append(row('div','reply',head,row('p','result',j.answer)));
+ }
  if(j.question)group.append(row('div','reply',row('div','label',t('Codex 追问','Question from Codex')),row('p','result',j.question)));
  if(!j.answer&&!j.question&&j.detail)group.append(row('p','reply',j.detail));
- for(const filename of (j.files||[])){
+ for(const {file:filename} of items){
+  if(!filename)continue;
   const title=row('div','filename',row('strong','',filename),
    button(t('查看交付','View delivery'),()=>go('deliveries',j.id,filename),'link'));
   group.append(row('section','fileblock',title,preview(j,filename)));
@@ -474,18 +506,30 @@ function pick(i,source){
 }
 function render(){
  const work=$('work'),actions=$('actions'),list=$('list');
+ work.parentElement.dataset.page=page;
  const query=$('search').value.toLowerCase().trim(),filter=$('filter').value;
- const all=jobs().filter(j=>(filter==='all'||state(j)===filter)&&
-  [j.id,j.project,j.original,j.prompt,j.answer,j.question,j.review,...(j.files||[])].some(v=>String(v||'').toLowerCase().includes(query)));
+ const match=v=>String(v||'').toLowerCase().includes(query);
+ const all=[],items=[];
+ for(const j of jobs()){
+  if(filter!=='all'&&state(j)!==filter)continue;
+  const shared=[j.id,j.project,j.original,j.prompt,j.answer,j.question,j.review].some(match);
+  const found=deliveries(j).filter(r=>shared||match(r.file)||match(label(r.text?'text':'file')));
+  if(page==='deliveries'&&!found.length)continue;
+  if(page!=='deliveries'&&!shared&&!(j.files||[]).some(match))continue;
+  all.push(j); items.push(...found);
+ }
  const groups=new Map();
  for(const j of all){
   if(!groups.has(j.project))groups.set(j.project,[]);
   groups.get(j.project).push(j);
  }
- const files=all.flatMap(j=>(j.files||[]).map(file=>({j,file})));
- rows=page==='projects'?[...groups.values()].map(g=>({j:g[0],group:g})):page==='deliveries'?files:all.map(j=>({j}));
- const summary=t(all.length+' 项任务 · '+groups.size+' 个项目 · '+files.length+' 份交付',
-  all.length+' tasks · '+groups.size+' projects · '+files.length+' files');
+ rows=page==='projects'?[...groups.values()].map(g=>({j:g[0],group:g})):page==='deliveries'?items:all.map(j=>({j}));
+ const texts=items.filter(r=>r.text).length,files=items.length-texts;
+ const count=(n,word)=>n+' '+word+(n===1?'':'s');
+ const summary=page==='deliveries'?
+  t(files+' 个文件 · '+texts+' 条文字结果',count(files,'file')+' · '+count(texts,'text result')):
+  t(all.length+' 项任务 · '+groups.size+' 个项目 · '+items.length+' 份交付',
+   count(all.length,'task')+' · '+count(groups.size,'project')+' · '+items.length+' '+(items.length===1?'delivery':'deliveries'));
  $('summary').textContent=summary;
  let chosen=rows.findIndex(r=>r.group?r.group.some(x=>x.id===id):r.j.id===id&&(!file||r.file===file));
  if(chosen<0)chosen=0;
@@ -496,12 +540,12 @@ function render(){
  $('scope').textContent=label(page);
  $('count').textContent=t('共 '+rows.length+' 项',rows.length+' shown');
  const mobile=$('mobile');
- mobile.replaceChildren(...rows.map((r,i)=>option(i,title(r)+(r.group?'':' · '+r.j.id))));
+ mobile.replaceChildren(...rows.map((r,i)=>option(i,(r.text?label('text'):title(r))+(r.group?'':' · '+r.j.id))));
  mobile.hidden=!rows.length;mobile.value=String(chosen);
  $('navigation').replaceChildren(...['tasks','projects','deliveries'].map(p=>button(label(p),()=>go(p,id,'',true),'',page===p)));
  const top=list.scrollTop;
- list.replaceChildren(...rows.map((r,i)=>compact(r.j,title(r),r.file?r.j.project:r.j.original,
-   ()=>pick(i),chosen===i,r.group?t(r.group.length+' 项任务',r.group.length+' tasks'):badge(r.j))));
+ list.replaceChildren(...rows.map((r,i)=>compact(r.j,r.text?label('text')+' · '+title(r):title(r),r.file?label('file')+' · '+r.j.project:r.text?r.j.answer:r.j.original,
+   ()=>pick(i),chosen===i,r.group?t(r.group.length+' 项任务',count(r.group.length,'task')):badge(r.j))));
  list.scrollTop=top;
  work.replaceChildren();actions.replaceChildren();
  if(!entry){
@@ -520,8 +564,12 @@ function render(){
   if(page==='projects'){
    work.append(row('p','label',t('本项目下的匹配任务','Matching tasks in this project')),...entry.group.map(x=>linkTask(x)));
   }else{
-   work.append(row('div','meta',row('strong','',j.project),row('span','',j.id),row('time','',j.updated),badge(j)),row('p','reply',j.answer),preview(j,file));
+   work.append(row('div','meta',row('strong','type',entry.text?label('text'):label('file')+' · '+j.project),
+    row('span','',j.id),row('time','',j.updated),badge(j)));
+   if(entry.text)work.append(row('p','text-result',j.answer));
+   else work.append(row('p','reply result',j.answer),preview(j,file));
    if(j.review)work.append(row('div','check',row('strong','','Muse'),row('span','',j.review)));
+   work.append(row('details','source',row('summary','',t('查看原话和提示词','View request and prompt')),request(j)));
   }
   actions.append(button(t('查看任务详情','View task details'),()=>go('tasks',id),'ts-button'));
  }
@@ -546,7 +594,12 @@ function localize(){
  $('filter').value=states.includes(old)?old:'all';
  render();
 }
-$('language').onclick=()=>{en=!en;localize()};
+$('language').onclick=()=>{
+ const index=jobs().find(j=>j.id===id)?.files?.indexOf(file);
+ en=!en;
+ if(index>=0)file=jobs().find(j=>j.id===id)?.files?.[index]||'';
+ views.clear();localize();
+};
 $('search').oninput=render;
 $('filter').onchange=render;
 $('mobile').onchange=e=>pick(+e.target.value,'select');

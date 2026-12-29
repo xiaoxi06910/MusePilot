@@ -1,4 +1,4 @@
-"""一次请求使用一个无工具的 Codex 临时会话。只返回文本，不写附件。"""
+"""Codex App Server transport for isolated requests and local desktop projects."""
 
 import json
 import ntpath
@@ -105,6 +105,11 @@ def run(payload: dict, cwd: Path, cancel: threading.Event, progress, *, timeout=
     if payload.get("mode") not in ("task", "discuss", "review"):
         raise RuntimeError("未知任务类型。")
     validate_files(payload.get("files", []))
+    route = payload.get("_desktop")
+    if route:
+        import desktop
+        return _session(route["cwd"], max(timeout, 1800), cancel, desktop.message(payload),
+                        payload["mode"], progress, payload.get("language"), route=route)
     fields = ("project", "mode", "original", "prompt", "history", "preferences", "files")
     data = json.dumps({k: payload[k] for k in fields if k in payload}, ensure_ascii=False)
     return _session(cwd, timeout, cancel, data, payload["mode"], progress, payload.get("language"))
@@ -115,7 +120,9 @@ def probe(cwd: Path, *, timeout=15):
     _session(cwd, timeout, threading.Event())
 
 
-def _session(cwd, timeout, cancel, data=None, mode=None, progress=None, language=None):
+def _session(cwd, timeout, cancel, data=None, mode=None, progress=None, language=None, *, route=None):
+    if route:
+        import desktop
     rule = ("\nUnless the original user explicitly requests another language, answer and ask questions in English."
             if language == "en" else "\n原话没有指定回复语言时，请使用中文。")
     deadline = monotonic() + timeout
@@ -149,7 +156,7 @@ def _session(cwd, timeout, cancel, data=None, mode=None, progress=None, language
     early = []
     try:
         write(id=1, method="initialize", params={
-            "clientInfo": {"name": "musepilot", "version": "0.1.0"},
+            "clientInfo": {"name": "musepilot", "version": "0.2.0"},
             "capabilities": {"experimentalApi": True},
         })
         expected = 1
@@ -180,11 +187,23 @@ def _session(cwd, timeout, cancel, data=None, mode=None, progress=None, language
                 if msg["id"] != expected:
                     continue
                 if "error" in msg:
+                    if route:
+                        if (expected == 5 and route["thread_id"] and msg["error"].get("code") == -32600
+                                and "already has an active writer" in str(msg["error"].get("message", ""))):
+                            return desktop.queue_to_owner(route, inbox, write, cancel, progress, deadline)
+                        phase = {1: "初始化", 2: "读取工具配置", 3: "启动任务", 5: "创建或续接", 6: "会话命名"}[expected]
+                        detail = str(msg["error"].get("message", ""))[:180]
+                        raise RuntimeError(f"桌面会话{phase}失败，未另开重复会话。{detail}")
                     phase = {1: "初始化", 2: "建立隔离会话", 3: "启动任务"}[expected]
                     raise RuntimeError(f"Codex 拒绝{phase}，请检查版本和登录状态。")
                 reply = msg["result"]
                 if expected == 1:
                     write(method="initialized", params={})
+                    if route:
+                        write(id=2, method="config/read", params={"cwd": str(cwd), "includeLayers": False,
+                                                                  "excludeOrigins": True})
+                        expected = 2
+                        continue
                     write(id=2, method="thread/start", params={
                         "cwd": str(cwd.resolve()), "approvalPolicy": "never", "sandbox": "read-only",
                         "ephemeral": True, "isolatedDynamicTools": True, "environments": [], "dynamicTools": [],
@@ -192,6 +211,27 @@ def _session(cwd, timeout, cancel, data=None, mode=None, progress=None, language
                         "config": {"web_search": "disabled", "features.memories": False},
                     })
                     expected = 2
+                elif expected == 2 and route:
+                    write(id=5, method="thread/resume" if route["thread_id"] else "thread/start",
+                          params=desktop.params(route, reply["config"], rule))
+                    expected = 5
+                elif expected == 5:
+                    desktop.verify(route, reply)
+                    thread_id = reply["thread"]["id"]
+                    title = reply["thread"].get("name") or route["title"]
+                    write(id=6, method="thread/name/set", params={"threadId":thread_id, "name":title})
+                    expected = 6
+                elif expected == 6:
+                    progress("thread", thread_id=thread_id, desktop_title=title,
+                             desktop_url="codex://threads/" + thread_id,
+                             desktop_mode="task" if route["execute"] else "read-only")
+                    if cancel.is_set():
+                        raise Cancelled("请求尚未发出。")
+                    packet = desktop.turn(route, thread_id, data)
+                    if route.get("text_task"):
+                        packet["outputSchema"] = _SCHEMA
+                    write(id=3, method="turn/start", params=packet)
+                    sent, expected = True, 3
                 elif expected == 2:
                     thread, sandbox = reply["thread"], reply["sandbox"]
                     if (reply.get("isolatedDynamicTools") is not True or thread.get("ephemeral") is not True
@@ -230,6 +270,8 @@ def _session(cwd, timeout, cancel, data=None, mode=None, progress=None, language
                         final = item["text"]
                     elif item.get("phase") is None:
                         fallback = item["text"]
+                elif route and item["type"] in ("commandExecution", "fileChange", "webSearch", "mcpToolCall"):
+                    progress("working", thread_id=thread_id, turn_id=turn_id, activity=item["type"])
                 else:
                     progress("working", thread_id=thread_id, turn_id=turn_id)
             elif method == "turn/completed" and params["turn"]["id"] == turn_id:
@@ -240,6 +282,8 @@ def _session(cwd, timeout, cancel, data=None, mode=None, progress=None, language
                     raise RuntimeError("Codex 执行失败，请检查账号额度、网络或模型设置。")
                 if status != "completed":
                     raise Uncertain("Codex 未返回明确的完成状态。")
+                if route and not route.get("text_task"):
+                    return desktop.response(route, final or fallback)
                 return _validate(final or fallback, mode)
     except (OSError, ValueError, AttributeError, KeyError, TypeError, RecursionError):
         raise Uncertain("Codex 通信异常，任务最终状态待核对。") from None

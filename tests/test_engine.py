@@ -4,6 +4,7 @@ import os
 import tempfile
 import threading
 import unittest
+import uuid
 from pathlib import Path
 from unittest.mock import patch
 
@@ -75,6 +76,93 @@ class Mailbox(unittest.TestCase):
         self.assertEqual(len(self.calls), 1)
         self.assertEqual(self.reply()["project"], "甲")
 
+    def desktop_mode(self):
+        engine.atomic(self.root / "desktop.json",
+                      engine.encode({"workspace": str(self.root.resolve() / "projects"), "task_access": "read-only"}))
+        self.app.configure(phone_only=True)
+        def fake(req, cwd, cancel, progress):
+            self.calls.append(req)
+            route = req["_desktop"]
+            tid = route["thread_id"] or str(uuid.uuid4())
+            progress("thread", desktop_title=route["title"], thread_id=tid, desktop_url=f"codex://threads/{tid}")
+            return answer()
+        self.app.run = fake
+
+    def test_one_thread_per_project_after_restart(self):
+        self.desktop_mode()
+        self.send("letter1", "图书盘点", origin="phone")
+        self.send("roster1", "市集报名", origin="phone")
+        self.run_tasks()
+        letter, roster = self.reply("letter1"), self.reply("roster1")
+        self.assertNotEqual(letter["desktop_url"], roster["desktop_url"])
+        self.assertEqual(letter["desktop_title"], "MusePilot｜图书盘点")
+        self.app.close()
+        self.boot()
+        self.desktop_mode()
+        self.send("letter2", "MusePilot｜图书盘点", origin="phone")
+        self.run_tasks()
+        self.assertEqual(self.reply("letter2")["desktop_url"], letter["desktop_url"])
+        self.assertEqual(len(self.calls), 3)
+        index = json.loads((self.mail / "index.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(index["projects"]), {"图书盘点", "市集报名"})
+        self.send("letter3", "市集报名", parent="letter1", origin="phone")
+        self.run_tasks()
+        self.assertEqual(len(self.calls), 3)
+        self.assertTrue((self.mail / "error-letter3.json").exists())
+
+    def test_test_chat_cannot_receive_new_work(self):
+        self.desktop_mode()
+        run = self.app.run
+        def classify(req, cwd, cancel, progress):
+            if "_desktop" in req:
+                return run(req, cwd, cancel, progress)
+            self.assertEqual(req["mode"], "discuss")
+            return answer("图书盘点")
+        self.app.run = classify
+        for i, name in enumerate(("MusePilot桌面可见会话", "MusePilot ｜ 桌面可见会话测试", "桌面可见会话测试")):
+            self.send(f"sample{i}", project=name, origin="phone")
+            self.run_tasks()
+            self.run_tasks()
+        self.assertEqual(len(self.calls), 3)
+        self.assertEqual({r["project"] for r in self.calls}, {"图书盘点"})
+        self.assertEqual(len({r["desktop_url"] for r in self.app.snapshot()}), 1)
+        self.assertEqual(self.reply()["routed_project"], "图书盘点")
+
+    def test_ambiguous_topic_never_uses_desktop(self):
+        self.desktop_mode()
+        def clarify(req, cwd, cancel, progress):
+            self.assertNotIn("_desktop", req)
+            return {"answer":"", "question":"请确认项目", "files":[]}
+        self.app.run = clarify
+        self.send(project="MusePilot桌面可见会话", origin="phone")
+        self.run_tasks()
+        self.assertEqual(self.reply()["status"], "question")
+        self.assertNotIn("desktop_url", self.reply())
+        self.desktop_mode()
+        self.send("clarify1", "园艺指南", parent="sample1", origin="phone")
+        self.run_tasks()
+        self.assertEqual(self.calls[-1]["_clarified"],"请看一下")
+        self.assertEqual(self.reply("clarify1")["project"],"园艺指南")
+        self.send("clarify2", "园艺指南", parent="sample1", origin="phone")
+        self.run_tasks()
+        self.assertTrue((self.mail/"error-clarify2.json").exists())
+
+    def test_migrated_parent_keeps_original_payload(self):
+        old = "MusePilot桌面可见会话"
+        self.send(project=old, origin="phone")
+        self.run_tasks()
+        self.app.db.execute("UPDATE jobs SET project='图书盘点' WHERE id='sample1'")
+        self.app.db.commit()
+        self.desktop_mode()
+        self.send(project=old, origin="phone")
+        self.send("retry01", old, origin="phone", parent="sample1")
+        self.run_tasks()
+        self.assertEqual(len(self.calls), 2)
+        self.assertEqual(self.calls[-1]["project"], "图书盘点")
+        self.assertEqual(self.reply("retry01")["routed_project"], "图书盘点")
+        self.assertEqual(json.loads(self.app._get("retry01")["req"])["project"], old)
+        self.assertFalse((self.mail / "error-sample1.json").exists())
+
     def test_early_cancel_before_task_and_reboot(self):
         self.event("cancel", "sample1")
         self.app._tick()
@@ -85,6 +173,63 @@ class Mailbox(unittest.TestCase):
         self.run_tasks()
         self.assertEqual(self.reply()["status"], "cancelled")
         self.assertFalse(self.calls)
+
+    def test_sender_can_check_access_without_workspace_details(self):
+        for access in ("isolated", "read-only", "full", "invalid"):
+            if access != "isolated":
+                engine.atomic(self.root / "desktop.json", engine.encode(
+                    dict(workspace=str(self.root / "sensitive-directory"), task_access=access)))
+            self.app._beat = 0
+            self.app._tick()
+            contents = (self.mail / "index.json").read_text(encoding="utf-8")
+            self.assertEqual(json.loads(contents)["task_access"], access)
+            self.assertNotIn("sensitive-directory", contents)
+
+    def test_board_recovery_and_redaction(self):
+        self.send(project="D:/private-area",prompt="SENSITIVE_PROMPT")
+        self.run_tasks()
+        board = self.mail/"board.json"
+        reply = self.mail/"reply-sample1.json"
+        before = self.reply()
+        data = json.loads(board.read_text(encoding="utf-8"))
+        self.assertEqual(data["counts"],dict(tasks=1,projects=1,text_results=0,files=0))
+        self.assertEqual(data["schema"],1)
+        self.assertEqual(set(data["tasks"][0]["events"][0]),{"code","at"})
+        for forbidden in [before["token"],"SENSITIVE_PROMPT",before["answer"],"private-area","请看一下"]:
+            self.assertNotIn(forbidden,engine.encode(data))
+        board.unlink()
+        reply.unlink()
+        self.app._beat=0
+        self.app._tick()
+        self.assertEqual(self.reply(),before)
+        self.assertEqual(data["tasks"],json.loads(board.read_text(encoding="utf-8"))["tasks"])
+        self.assertEqual(len(self.calls),1)
+
+    def test_board_distinguishes_answers_from_text_deliveries(self):
+        for key, mode, result in [
+            ("sample1", "discuss", answer("Suggestion")),
+            ("sample2", "review", answer("Reviewed")),
+            ("sample3", "task", dict(answer="Need input", question="Which book?", files=[])),
+            ("sample4", "task", answer("Attached", [dict(name="stock.csv", content="Quantity\n3")])),
+            ("sample5", "task", answer("There are three books missing.")),
+        ]:
+            self.work = lambda req, cancel: result
+            self.send(key, mode=mode)
+            self.run_tasks()
+        board = self.app.board()
+        self.assertEqual(board["counts"], dict(tasks=5, projects=1, files=1, text_results=1))
+        self.assertTrue(all(t["has_answer"] for t in board["tasks"]))
+        self.assertEqual([t["id"] for t in board["tasks"] if t["text_result"]], ["sample5"])
+
+    def test_late_desktop_cancel_is_unconfirmed(self):
+        self.desktop_mode()
+        def late(req, *args):
+            self.app.cancel(req["id"])
+            return answer("A change may have been made")
+        self.app.run=late
+        self.send(origin="phone",mode="task")
+        self.run_tasks()
+        self.assertEqual(self.reply()["status"],"uncertain")
 
     def test_origin_filter_is_persistent_and_never_replays(self):
         self.app.configure(phone_only=True)

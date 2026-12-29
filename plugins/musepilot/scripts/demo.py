@@ -33,6 +33,10 @@ def sample(root, language):
     books = pick("社区图书角", "Library corner")
     market = pick("周末市集", "Weekend market")
     studio = pick("工作室简报", "Studio notes")
+    add(0, studio, pick("给简报写一句开头，语气轻松一点。", "Write a friendly opening sentence for the newsletter."),
+        pick("用一句话欢迎读者，直接给出成稿，不生成文件。", "Welcome readers in one sentence as text only."),
+        pick("欢迎回来，一起看看这周工作室的新鲜事。", "Welcome back! Here’s what’s new in the studio this week."),
+        mode="task", receipt="accepted", review=pick("已核对文字。", "Text checked."))
     add(1, market, pick("写个摊主到场清单，留着下次用。", "Make a vendor checklist we can reuse."),
         pick("用三步概括签到和布展。", "Summarize check-in and setup in three steps."),
         pick("摊主清单包含签到、布展和离场。", "The checklist covers arrival, setup and departure."),

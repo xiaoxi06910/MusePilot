@@ -1,5 +1,13 @@
 # Changelog · 更新记录
 
+## 0.2.0
+
+- Optional MUSE sidebar group with one persistent Codex chat per project. The setup script selects read-only access and a phone-origin filter. Upgrades preserve local access settings, including an existing `full` policy.
+- A ninth tool, `board`, lists private task metadata. The receiver rebuilds missing indices and recent reply files from the local journal without resubmitting work. Muse still needs permission to write to a Space.
+- The bilingual Muse guides cover project clarification, follow-ups, receipt checks and restoration by ID. The optional offline demo separates text results from files. All examples are fictional and the video opening is simulated.
+
+可选的 MUSE 分组让不同项目各用一条会话，续做时保留原会话。分组脚本默认只读并开启手机来源筛选，升级保留本机已有权限。新增 `board` 用于按编号核对记录，本机索引和近期回复缺失时可从本地历史恢复，避免重复派单。私人 Space 写回仍由 Muse 按授权进行。中英双语演示区分文字成稿和文件，使用虚构数据和模拟开场。
+
 ## 0.1.0
 
 First public plugin package for Windows. Install from the Codex marketplace in this repository. No standalone EXE, background service, scheduled task or public listener is included.

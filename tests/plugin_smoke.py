@@ -13,7 +13,7 @@ from time import monotonic
 ROOT = Path(__file__).resolve().parents[1]
 MARKET = "musepilot-kit"
 PLUGIN = f"musepilot@{MARKET}"
-TOOLS = {"status", "history", "connect", "settings", "report", "cancel", "pause", "diagnose"}
+TOOLS = {"status", "history", "board", "connect", "settings", "report", "cancel", "pause", "diagnose"}
 
 
 def require(ok, reason):
@@ -93,6 +93,8 @@ def exercise(process, cwd):
     require(status.get("online") is False and status.get("enabled") is False,
             "Fresh plugin should start offline with intake disabled")
     require(call(5, "history").get("tasks") == [], "Fresh plugin should have no tasks")
+    result = call(6, "board")
+    require(result["schema"] == 1 and result["counts"]["tasks"] == 0, "Invalid blank board")
     require((cwd / "MusePilot").is_dir() and not (cwd / "MusePilot" / "connected").exists(),
             "Unexpected data location or connection state")
 
@@ -144,4 +146,4 @@ if __name__ == "__main__":
         # Never print raw CLI errors, absolute paths or session identifiers.
         detail = str(err) if type(err) is RuntimeError else type(err).__name__
         sys.exit(f"FAIL: {detail}")
-    print("PASS: install, plugin list, MCP tools, offline status, empty history and removal. No model turn.")
+    print("PASS: install, plugin list, nine MCP tools, offline status, empty history, board and removal. No model turn.")

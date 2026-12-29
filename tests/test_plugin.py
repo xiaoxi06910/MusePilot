@@ -89,11 +89,25 @@ class PluginTests(unittest.TestCase):
         for name, args in [("history", {"id": "../escape"}), ("pause", {"paused": 1}),
                            ("settings", {"admin": True}), ("settings", {"preferences": []}),
                            ("history", {"limit": 0}), ("history", {"limit": True}),
+                           ("board", {"offset": -1}), ("board", {"limit": 101}),
                            ("connect", {"command": "no"})]:
             with self.subTest(name=name):
                 response = server.handle(self.first, {"method": "tools/call", "params": {"name": name, "arguments": args}})
                 self.assertTrue(response["isError"])
         self.assertFalse(self.calls)
+
+    def test_board_and_receiver_version(self):
+        self.first.call("connect", {})
+        self.send("sample1")
+        self.send("sample2")
+        self.until(lambda: self.first.status()["completed_without_receipt"] == 2)
+        a=self.first.call("board",{"limit":1})
+        b=self.first.call("board",{"limit":1,"offset":a["next_offset"]})
+        self.assertEqual(a["counts"]["files"],2)
+        self.assertNotEqual(a["tasks"][0]["id"],b["tasks"][0]["id"])
+        self.assertIsNone(b["next_offset"])
+        self.assertEqual(self.first.status()["receiver_version"],server.VERSION)
+        self.assertEqual(self.first.status()["task_access"],"isolated")
 
     def test_queue_and_cancel_from_second_session(self):
         self.first.call("connect", {})

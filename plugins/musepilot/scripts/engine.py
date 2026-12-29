@@ -12,8 +12,10 @@ import time
 from pathlib import Path
 
 import codex_io
+import desktop
 
 ID = r"[a-z0-9][a-z0-9_-]{5,47}"
+VERSION = "0.2.0"
 EVENT = re.compile(rf"(send|cancel|ack)-({ID})\.json")
 FINAL = {"question", "completed", "cancelled", "failed", "uncertain"}
 TEMPLATES = Path(__file__).resolve().parents[1] / "muse"
@@ -123,6 +125,7 @@ class Engine:
             id TEXT PRIMARY KEY, project TEXT, status TEXT, req TEXT, info TEXT, output TEXT)""")
         self.db.execute("CREATE TABLE IF NOT EXISTS cancelled_early(id TEXT PRIMARY KEY)")
         self._dirty = set()
+        self._board_due = True
 
     def reload_settings(self):
         config = self.root / "settings.json"
@@ -184,7 +187,7 @@ class Engine:
         row = self._get(key)
         info = json.loads(row["info"])
         code = event or updates.get("receipt") or status
-        if event == "working" and info["events"][-1]["code"] == event:
+        if event == "working" and info["events"][-1]["code"] == event and updates.get("detail") == info.get("detail"):
             return
         info.update(updates, updated=now())
         status = status or row["status"]
@@ -200,8 +203,9 @@ class Engine:
         info = json.loads(row["info"])
         info.pop("thread_id", None)
         info.pop("turn_id", None)
+        info.pop("queue_id", None)
         req = json.loads(row["req"])
-        return dict(id=row["id"], project=row["project"], status=row["status"],
+        return dict(id=row["id"], project=row["project"], routed_project=row["project"], status=row["status"],
                     parent=req["parent"], mode=req["mode"], origin=req.get("origin", "unknown"), **info)
 
     def snapshot(self):
@@ -213,6 +217,28 @@ class Engine:
                 req = json.loads(row["req"])
                 result.append(dict(task, original=req["original"], prompt=req["prompt"]))
             return result
+
+    def board(self):
+        """A recoverable index, not a second copy of the conversations."""
+        tasks = []
+        with self.guard:
+            for row in self.db.execute("SELECT id,project,status,req,info FROM jobs ORDER BY rowid DESC"):
+                info = self._public(row)
+                summary = {k: info[k] for k in ("id", "project", "parent", "origin", "mode",
+                                                "status", "created", "updated", "receipt")}
+                if re.search(r"[/\\]|://|^[A-Za-z]:", summary["project"]):
+                    summary["project"] = "[private path]"
+                summary["has_answer"] = bool(info["answer"].strip())
+                summary["file_count"] = len(info["files"])
+                summary["text_result"] = (info["status"] == "completed" and info["mode"] == "task"
+                                          and not info["question"].strip() and not info["files"]
+                                          and summary["has_answer"])
+                summary["events"] = [{"at": ev["at"], "code": ev["code"]} for ev in info["events"]]
+                tasks.append(summary)
+        counts = dict(tasks=len(tasks), projects=len({t["project"] for t in tasks}),
+                      text_results=sum(t["text_result"] for t in tasks),
+                      files=sum(t["file_count"] for t in tasks))
+        return dict(schema=1, updated=now(), counts=counts, tasks=tasks)
 
     def muse_prompt(self):
         name = self.settings["muse"]
@@ -279,18 +305,27 @@ class Engine:
         if row:
             check(req == normalized(json.loads(row["req"])), "编号已用于其他内容，原单未更改。新任务请用新编号")
             return
+        prior = self._get(req["parent"]) if req["parent"] else None
+        project = req["project"]
+        if (self.root / "desktop.json").is_file() and (req["parent"] or not desktop.reserved(project)):
+            project = desktop.route_project(self.db, project, prior["project"] if prior else None)
         revisions = 0
         if req["parent"]:
-            prior = self._get(req["parent"])
-            check(prior and prior["project"] == req["project"]
-                  and prior["status"] in ("completed", "question"), "上次任务未完成或不属于本项目")
+            check(prior and prior["status"] in ("completed", "question"), "上次任务未完成或不属于本项目")
             prev = json.loads(prior["info"])
+            if prev.get("needs_project") and not desktop.reserved(project):
+                check(not req["revision"] and not prev.get("thread_id"), "未分组问题不能当作修订")
+                check(not any(json.loads(r["req"])["parent"] == prior["id"]
+                              for r in self.db.execute("SELECT req FROM jobs WHERE rowid > (SELECT rowid FROM jobs WHERE id=?)",
+                                                       (prior["id"],))), "该归类问题已经续接，请查原编号")
+            else:
+                check(prior["project"] == project, "上次任务未完成或不属于本项目")
             revisions = prev["revisions"]
             if req["revision"]:
                 check(prev["receipt"] == "changes", "先给原任务提交 changes 回执")
                 revisions = prev["revisions"] + 1
                 check(revisions <= 2, "两轮修订已用完，请先向用户说明分歧")
-                for r in self.db.execute("SELECT req FROM jobs WHERE project=?", (req["project"],)):
+                for r in self.db.execute("SELECT req FROM jobs WHERE project=?", (project,)):
                     child = json.loads(r["req"])
                     check(not (child["revision"] and child["parent"] == req["parent"]), "已提交过一份修订")
         stamp = now()
@@ -299,7 +334,7 @@ class Engine:
                     receipt="", review="", revisions=revisions)
         with self.db:
             self.db.execute("INSERT INTO jobs VALUES (?,?,?,?,?,NULL)",
-                            (key, req["project"], "queued", encode(req), encode(info)))
+                            (key, project, "queued", encode(req), encode(info)))
         self._dirty.add(key)
         if self.settings["phone_only"] and req["origin"] != "phone":
             self._save(key, "cancelled", detail="Phone label required / 来源不符，未交给 Codex")
@@ -342,12 +377,22 @@ class Engine:
                 return
             msg = "请检查 UTF-8 和 JSON 格式" if isinstance(
                 exc, (UnicodeError, RecursionError, json.JSONDecodeError)) else str(exc)
-            atomic(error, encode(dict(id=key, source=p.name, error=msg, updated=now())))
+            details = dict(id=key, source=p.name, error=msg, updated=now())
+            if isinstance(exc, desktop.ProjectRequired):
+                details.update(code="project_required", accepted=False)
+            atomic(error, encode(details))
         self.seen[p.name] = sig
 
     def _flush(self, *, online=True):
         plain(self.mail)
+        heartbeat = time.monotonic() >= self._beat
+        if heartbeat:
+            # A missing return file is a delivery problem. Rebuild it without running the job.
+            for (key,) in self.db.execute("SELECT id FROM jobs ORDER BY rowid DESC LIMIT 50"):
+                if not (self.mail / f"reply-{key}.json").is_file():
+                    self._dirty.add(key)
         changed = bool(self._dirty)
+        self._board_due |= changed
         for key in list(self._dirty):
             info = self._public(self._get(key))
             try:
@@ -361,11 +406,26 @@ class Engine:
                 publish(self)
             except OSError:
                 self.error = "Report refresh pending / 报告暂时无法更新"
-        if changed or not online or self._state != self.paused.is_set() or time.monotonic() >= self._beat:
+        board = self.mail / "board.json"
+        if self._board_due or (heartbeat and not board.is_file()):
+            try:
+                atomic(board, encode(self.board()))
+                self._board_due = False
+            except OSError:
+                self._board_due = True
+                self.error = "Board index pending / 任务索引待更新"
+        if changed or not online or self._state != self.paused.is_set() or heartbeat:
             recent = [dict(id=r["id"], project=r["project"], status=r["status"])
                       for r in self.db.execute("SELECT id,project,status FROM jobs ORDER BY rowid DESC LIMIT 50")]
+            projects = desktop.project_candidates(self.db)
             self._state = self.paused.is_set()
-            atomic(self.mail / "index.json", encode(dict(online=online, paused=self._state, updated=now(),
+            atomic(self.mail / "index.json", encode(dict(online=online, paused=self._state, updated=now(), version=VERSION,
+                                                         board_ready=not self._board_due,
+                                                         projects=projects, project_routing="by-project",
+                                                         sidebar_group="MUSE" if (self.root / "sidebar.json").is_file() else None,
+                                                         task_access=desktop.access_at(self.root),
+                                                         desktop_queue=True,
+                                                         desktop_projects=(self.root / "desktop.json").is_file(),
                                                          phone_only=self.settings["phone_only"],
                                                          recent=recent)))
             self._beat = time.monotonic() + 10
@@ -381,6 +441,7 @@ class Engine:
             if any(x[2] == row["project"] for x in self.active.values()):
                 continue
             req = json.loads(row["req"])
+            req["project"] = row["project"]
             if self.settings["phone_only"] and req.get("origin") != "phone":
                 self._save(key, "cancelled", detail="派发前来源规则已更新，该任务未提交")
                 continue
@@ -389,8 +450,16 @@ class Engine:
             with_files = False
             while parent and len(history) < 4:
                 prev = self._get(parent)
+                if not prev:
+                    break
                 prior = json.loads(prev["req"])
                 meta = self._public(prev)
+                if prev["project"] != req["project"]:
+                    if meta.get("needs_project") and parent == req["parent"]:
+                        req["_clarified"] = prior["original"]
+                        if not req["files"]:
+                            req["files"] = prior["files"]
+                    break
                 entry = dict(original=prior["original"], answer=meta["answer"][:5000],
                              question=meta["question"], review=meta["review"])
                 if len(meta["answer"]) > 5000:
@@ -402,14 +471,26 @@ class Engine:
                     with_files = bool(entry["files"])
                 history.append(entry)
                 parent = prior["parent"]
-            if parent:
+            if parent and history:
                 history[-1]["earlier_history_omitted"] = True
             req["history"] = history[::-1]
             req["preferences"] = self.settings["preferences"]
             req["language"] = self.settings["language"]
+            if (self.root / "desktop.json").is_file():
+                try:
+                    check(self.settings["phone_only"] and req["origin"] == "phone",
+                          "本机桌面执行要求开启手机来源筛选")
+                    if desktop.reserved(req["project"]) and not req["parent"]:
+                        req["_classify"] = desktop.naming_request(req, desktop.project_candidates(self.db))
+                    else:
+                        req["_desktop"] = desktop.plan(self.root, self.db, req)
+                except (OSError, ValueError) as exc:
+                    self._save(key, "failed", detail=str(exc)[:220])
+                    continue
             cancel = threading.Event()
             worker = threading.Thread(target=self._execute, args=(key, req, cancel), daemon=True)
-            self._save(key, "running", event="connecting", detail="连接本机 Codex")
+            self._save(key, "running", event="connecting",
+                       detail="识别实际工作项目" if "_classify" in req else "连接本机 Codex")
             self.active[key] = cancel, worker, row["project"]
             worker.start()
             if len(self.active) >= 2:
@@ -438,20 +519,51 @@ class Engine:
                 if cancel.is_set() and event != "interrupting":
                     return
                 label = {"thread": "隔离会话已就绪", "turn": "已交给 Codex",
+                         "queued_in_app": "已投递到打开的桌面会话，等待接收",
                          "working": "Codex 正在处理", "interrupting": "已发送停止请求"}[event]
+                if event == "thread" and ids.get("desktop_title"):
+                    desktop.bind(self.db, req["project"], ids["thread_id"])
+                    label = "桌面会话 · " + ids["desktop_title"]
+                if ids.get("activity"):
+                    label = {"commandExecution":"命令已结束", "fileChange":"已处理文件变更",
+                             "webSearch":"已完成检索", "mcpToolCall":"工具调用已结束"}.get(ids["activity"], label)
                 self._save(key, detail=label, event=event, **ids)
         try:
-            with tempfile.TemporaryDirectory(prefix="MusePilot-") as scratch:
-                result = self.run(req, Path(scratch), cancel, progress)
+            if "_classify" in req:
+                with tempfile.TemporaryDirectory(prefix="MusePilot-Name-") as scratch:
+                    result = self.run(req["_classify"], Path(scratch), cancel, lambda *a, **kw: None)
+                with self.guard:
+                    if cancel.is_set():
+                        raise codex_io.Cancelled("已停止项目归类，未派单。")
+                    name = result["answer"].strip()
+                    if (result["question"] or not name or len(name) > 30 or not name.isprintable()
+                            or desktop.reserved(name) or re.search(r'[<>:/\\\n\r]|\d{7,}', name)):
+                        self._save(key, "question", needs_project=True, detail="等待确认项目，尚未执行",
+                                   question="这项工作属于哪个项目？请给出具体名称。")
+                        return
+                    project = desktop.route_project(self.db, name)
+                    self.db.execute("UPDATE jobs SET project=? WHERE id=?", (project, key))
+                    self._save(key, "queued", detail="已按工作内容归入「" + project + "」")
+                return
+            if req.get("_desktop"):
+                result = self.run(req, req["_desktop"]["cwd"], cancel, progress)
+            else:
+                with tempfile.TemporaryDirectory(prefix="MusePilot-") as scratch:
+                    result = self.run(req, Path(scratch), cancel, progress)
             with self.guard:
                 question = result["question"].strip()
                 files = codex_io.validate_files(result["files"])
                 check(not files or (req["mode"] == "task" and not question), "此任务不允许生成文件")
                 if cancel.is_set():
-                    self._save(key, "cancelled", answer=result["answer"], question=question,
-                               detail="Codex 已回复，交付已取消，未写入附件")
+                    if req.get("_desktop"):
+                        self._save(key, "uncertain", answer=result["answer"], question=question,
+                                   detail="停止请求与桌面回复同时到达，修改可能已生效，请核对原会话。")
+                    else:
+                        self._save(key, "cancelled", answer=result["answer"], question=question,
+                                   detail="Codex 已回复，交付已取消，未写入附件")
                 else:
-                    names = self._deliver(key, files)
+                    names = ([f["name"] for f in files] if req.get("_desktop") and result.get("delivered")
+                             else self._deliver(key, files))
                     self._save(key, "question" if question else "completed", output=files,
                                answer=result["answer"], question=question, files=names,
                                detail="需要补充信息" if question else "Codex 已完成，等待 Muse 复核")
@@ -489,7 +601,7 @@ class Engine:
             try:
                 self.error = ""
                 self._tick()
-            except (OSError, sqlite3.Error, ValueError) as exc:
+            except (OSError, sqlite3.Error, ValueError, RecursionError) as exc:
                 self.error = f"请检查通信目录和可用空间：{str(exc)[:120]}"
 
     def start(self):

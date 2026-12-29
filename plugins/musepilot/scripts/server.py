@@ -6,10 +6,10 @@ import sys
 import threading
 import time
 from pathlib import Path
+import desktop
 
-from engine import Engine, ID, atomic, check, encode, read_text
+from engine import Engine, ID, VERSION, atomic, check, encode, read_text
 
-VERSION = "0.1.0"
 TEXT = {"type": "string"}
 BOOL = {"type": "boolean"}
 KEY = {"type": "string", "pattern": "^" + ID + "$"}
@@ -22,6 +22,8 @@ def tool(name, description, fields=None, required=()):
 
 TOOLS = [
     tool("status", "Check receiver, queue, device filter and receipt status. No private message content."),
+    tool("board", "Read an index of tasks and receipt states to check a private board. Contains project names. "
+         "Does not modify Muse or resend work.", {"limit": {"type": "integer"}, "offset": {"type": "integer"}}),
     tool("connect", "Enable local intake while Codex hosts the plugin. Get setup instructions for Muse. "
          "Only call when the user explicitly requests setup. Future handoffs can consume model usage."),
     tool("history", "List recent task summaries, or fetch a task's exact wording, prompt, reply and events by ID. "
@@ -91,12 +93,18 @@ class Receiver:
     def status(self):
         e = self.engine
         index = e.mail / "index.json"
-        online = False
+        online, beat = False, {}
         if self.flag.is_file() and index.is_file():
             beat = json.loads(read_text(index, 65536))
             online = bool(beat.get("online") and 0 <= time.time() - index.stat().st_mtime < 30)
         jobs = e.snapshot()
+        access = desktop.access_at(e.root)
         return dict(enabled=self.flag.is_file(), online=online, paused=(e.root / "paused").exists(),
+                    plugin_version=VERSION, receiver_version=beat.get("version"),
+                    board_ready=bool(beat.get("board_ready")), heartbeat=beat.get("updated"),
+                    completed_without_receipt=sum(t["status"] == "completed" and not t["receipt"] for t in jobs),
+                    desktop_projects=(e.root / "desktop.json").is_file(), task_access=access,
+                    active_group=beat.get("sidebar_group"),
                     phone_only=e.settings["phone_only"], error=e.health(), tasks=len(jobs),
                     running=sum(t["status"] in ("running", "cancelling") for t in jobs),
                     queued=sum(t["status"] == "queued" for t in jobs),
@@ -121,6 +129,13 @@ class Receiver:
             atomic(self.flag, "1")
             self.acquire()
             return {**self.status(), "message_for_muse": e.muse_prompt(), "space_guide": str(e.mail / "SPACE.txt")}
+        if name == "board":
+            offset, limit = args.get("offset", 0), args.get("limit", 20)
+            check(offset >= 0 and 1 <= limit <= 100, "Invalid offset or limit")
+            board = e.board()
+            board["tasks"] = board["tasks"][offset:offset + limit]
+            board["next_offset"] = offset + limit if offset + limit < board["counts"]["tasks"] else None
+            return board
         if name == "pause":
             e.pause() if args["paused"] else e.resume()
         if name == "history":
@@ -130,8 +145,11 @@ class Receiver:
             if "id" in args:
                 task = next((t for t in jobs if t["id"] == args["id"]), None)
                 check(task, "No matching task")
-                if task["files"]:
+                if task["files"] or task.get("desktop_mode") == "queued-task":
                     task["delivery_folder"] = str(e.deliveries / task["id"])
+                if task["status"] == "running" and task.get("desktop_mode", "").startswith("queued-"):
+                    with e.guard:
+                        task["input_files"] = json.loads(e._get(task["id"])["req"])["files"]
                 return task
             count = args.get("limit", 15)
             check(1 <= count <= 100, "limit must be 1–100")
@@ -139,6 +157,8 @@ class Receiver:
                                                   "mode", "updated", "parent", "files")} for t in jobs[:count]]}
         if name == "settings":
             if args:
+                check(not (args.get("phone_only") is False and (e.root / "desktop.json").exists()),
+                      "Desktop mode requires the phone filter / 桌面模式须保留手机来源筛选")
                 e.configure(**args)
             return dict(e.settings)
         if name == "cancel":

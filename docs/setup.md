@@ -33,6 +33,22 @@ codex plugin --help
 | 任务待核实 / Uncertain | 检查实际文件、事件和原任务编号。Never resubmit automatically. |
 | 中文状态中出现英文 / Mixed languages | 标签可以切换，原话和历史记录保持原文。Recorded user and agent text stays in its original language. |
 
+## Upgrade
+
+Pause intake, let running jobs finish and close sessions hosting the old receiver. Back up the private data folder as a unit before changing versions. For a Git marketplace pinned to an older tag, run the removal commands in the README, then use the new install commands. For a local marketplace, replace only the plugin source at its existing location and rerun `codex plugin add musepilot@musepilot-kit`. Reopen Codex and verify that `plugin_version` and the online `receiver_version` both say `0.2.0`. Review `task_access`, the queue and the phone filter before resuming. Ask Muse to reread the updated guide.
+
+升级前暂停派发，等任务结束，关闭承载旧插件的会话，整体备份私有数据目录。旧版若通过 Git 标签安装，按中文说明卸载插件和旧市场，再按新版命令安装。本地市场保留原路径，更新源码后再运行插件安装命令。重开 Codex，核对插件版本与在线接收端版本均为 `0.2.0`，检查权限、队列和来源筛选，确认后恢复派发。让 Muse 重新读取本机接入约定。已有的 `full` 权限、暂停状态和历史会保留。
+
+### Optional sidebar setup · 可选侧栏分组
+
+From the extracted repository, with all receivers closed, run `python -B plugins/musepilot/scripts/setup_desktop.py --language en`. It uses the local Codex project API. The script never sends a model request or starts reception. It checks for an existing MUSE project before creating a new one. Duplicate names, conflicting bindings or a nonstandard access policy stop setup. Check the original settings instead of deleting them. The script does not move old threads.
+
+中文用户可在关闭接收端后运行 `python -B plugins/musepilot/scripts/setup_desktop.py --language zh-CN`。支持项目接口的客户端会复用兼容的 MUSE 分组，或在本机私人目录下创建分组。只有实际派单后才会出现项目会话。不要把 MUSE 填为每一单的项目名。相同工作沿用原项目名，不同工作使用不同名称。桌面会话保留在 Codex 历史里，其他设备的显示与同步取决于客户端。
+
+If Muse cannot read a reply, check the original ID even if the heartbeat is stale. `board` and `mail/board.json` help identify missing entries. Before writing to a private Space, verify permissions and compare IDs. A timeout does not justify replaying a job.
+
+看板为空时先核对当前空间、筛选条件和访问权限。按任务编号与本机索引比对，只补经确认缺失的内容。任务完成、验收回执、协作台记录和手机系统通知应分别核实。
+
 ## Development · 开发验证
 
 Run from the repository root in PowerShell. Use a separate folder for work in progress. No runtime database belongs in this repository.
@@ -40,10 +56,11 @@ Run from the repository root in PowerShell. Use a separate folder for work in pr
 ```powershell
 python -B test.py
 python -B tests/plugin_smoke.py
+python -B tests/desktop_smoke.py
 python -B demo.py
 ```
 
-The first command runs unit tests. The second uses your Codex binary and a temporary, account-free configuration to verify installation, eight MCP tools, two live read operations and removal. The test copy uses a temporary data path. The third rebuilds the offline page from synthetic examples.
+The first command runs the unit suite. The next two use temporary account-free configurations. They verify plugin installation, nine MCP tools, read calls and removal, then create two distinct project threads and resume one under the same MUSE group without starting a model turn. The last command rebuilds the offline demo from synthetic examples.
 
 正式验收要另跑真实的 Muse 来源测试。先确认用户授权，在旁聊发一个临时编号，核对原话、提示词、返回值与回执是否匹配。不要把私人报告、测试码、用户名、登录资料或真实聊天放进公开截图。
 
