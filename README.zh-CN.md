@@ -1,4 +1,4 @@
-# <img src="plugins/musepilot/assets/icon.png" width="48" height="48" align="middle" alt="">MusePilot
+# <img src="plugins/musepilot/assets/icon.png" width="56" height="56" align="absmiddle" alt="">MusePilot
 
 [English](README.md) · **[安装指南](#安装插件)** · [下载插件 ZIP · v0.4.0](https://github.com/xiaoxi06910/MusePilot/releases/download/v0.4.0/MusePilot-0.4.0.zip) · [升级旧版](docs/setup.md#upgrade) · [常见问题](docs/setup.md#troubleshooting)
 

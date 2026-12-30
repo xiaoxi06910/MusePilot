@@ -1,8 +1,8 @@
-# <img src="plugins/musepilot/assets/icon.png" width="48" height="48" align="middle" alt="">MusePilot
+# <img src="plugins/musepilot/assets/icon.png" width="56" height="56" align="absmiddle" alt="">MusePilot
 
 **[简体中文](README.zh-CN.md)** · [Install](#install-in-codex) · [Download plugin ZIP · v0.4.0](https://github.com/xiaoxi06910/MusePilot/releases/download/v0.4.0/MusePilot-0.4.0.zip) · [Upgrade](docs/setup.md#upgrade) · [Troubleshooting](docs/setup.md#troubleshooting)
 
-**Send a task from Muse on your phone to Codex on your Windows PC.** Muse turns your message into a prompt and passes it to Codex. With your permission, Muse saves the full prompt, progress and results together in your private Muse Space.
+**Give Muse a task on your phone.** Muse writes the prompt and sends it to Codex on your Windows PC. Opt in to see the full prompt, progress and results in your private Muse Space.
 
 https://github.com/user-attachments/assets/1767355f-9735-4725-9c8a-5845d043c839
 
