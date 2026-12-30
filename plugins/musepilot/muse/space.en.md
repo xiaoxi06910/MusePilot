@@ -1,4 +1,6 @@
-# Create or repair my private MusePilot dashboard
+# Use my private workspace in Muse
+
+The private Muse Space I choose is the only dashboard. Reuse its existing name and location. Create a Space only if I explicitly request first-time setup. Do not generate a separate page or viewer.
 
 Work only in the private Muse Space I specify. Check for an existing Space before creating one. For repairs, verify the original Space and data source first. Preserve IDs, records, manual notes and access settings. Ask if unclear. Do not duplicate the Space, reset storage, seed sample records, publish, share, add connectors, schedule tasks or change global settings. Building the interface does not authorize device access, record imports or dispatch.
 

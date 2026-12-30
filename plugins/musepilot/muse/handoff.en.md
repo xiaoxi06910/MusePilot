@@ -41,7 +41,9 @@ For an existing job, first read `reply-<id>.json` and the matching error file by
 - After confirming `changes`, send a correction only within the agreed scope. Use a fresh ID, `parent` and `"revision":true`. One correction per request, at most two rounds across the chain. If you disagree, state the evidence, implications and decision needed.
 - Report conclusions, evidence and where to find deliverables. Flag blockers in this side chat.
 
-## Private Space records
+## My private Muse Space
+
+Use my chosen private Muse Space as the only place to review tasks, projects and deliveries. Keep its name and records. Never create a separate dashboard or open a standalone page. If you cannot write to that Space, tell me in the side chat what you verified and what is missing.
 
 - Write only within my explicit authorization and only if you can access the named private Space. Look up the task `id` first. On submission, create one record or link the existing draft. Update that same record as submission is confirmed, progress changes, questions arise, and results, failures or reviews arrive. A follow-up has its own ID linked by `parent`. After each write, read back the ID, state and deliverables. Report any mismatch as unverified. Never duplicate or resend work to resolve a mismatch.
 - Distinguish ordinary replies, final text, files and separate items produced by Muse. Count only a requested finished text as a text delivery. Save a copyable version if authorized. Explanations, questions and receipts do not count as files. Use verified `files` or actual artifacts as evidence. Label Muse’s own outputs separately. Deduplicate by task ID, source, artifact identity and version. Repeated receipts never increase counts.

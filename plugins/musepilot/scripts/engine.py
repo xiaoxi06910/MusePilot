@@ -15,7 +15,7 @@ import codex_io
 import desktop
 
 ID = r"[a-z0-9][a-z0-9_-]{5,47}"
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 EVENT = re.compile(rf"(send|cancel|ack)-({ID})\.json")
 FINAL = {"question", "completed", "cancelled", "failed", "uncertain"}
 TEMPLATES = Path(__file__).resolve().parents[1] / "muse"
@@ -105,12 +105,11 @@ def normalized(data):
 
 
 class Engine:
-    def __init__(self, root, run=codex_io.run, *, demo=False, language=None):
+    def __init__(self, root, run=codex_io.run, *, language=None):
         self.root = directory(Path(root).absolute())
         self.mail = directory(self.root / "mail")
         self.deliveries = directory(self.root / "deliveries")
         self.run = run
-        self.demo = demo
         self.settings = dict(language=language or DEFAULT_LANGUAGE, muse="Muse", codex="Codex",
                              preferences="", phone_only=False)
         self.reload_settings()
@@ -168,17 +167,6 @@ class Engine:
             atomic(self.root / "settings.json", encode(saved))
             self.settings = saved
             self._beat = 0
-
-    def preview(self, task_id, filename):
-        with self.guard:
-            row = self._get(task_id)
-            check(row and filename in self._public(row)["files"], "Unknown file / 未找到成果")
-            plain(self.root)
-            plain(self.deliveries)
-            folder = self.deliveries / task_id
-            plain(folder)
-            codex_io.validate_files([dict(name=filename, content="")])
-            return read_text(folder / filename, 48 * 1024 + 3)
 
     def _get(self, key):
         return self.db.execute("SELECT * FROM jobs WHERE id=?", (key,)).fetchone()
@@ -400,12 +388,6 @@ class Engine:
                 self._dirty.remove(key)
             except OSError:
                 self.error = f"回执 {key} 暂时无法写入，已保留原结果"
-        if changed and (self.root / "report.html").is_file():
-            from report import publish
-            try:
-                publish(self)
-            except OSError:
-                self.error = "Report refresh pending / 报告暂时无法更新"
         board = self.mail / "board.json"
         if self._board_due or (heartbeat and not board.is_file()):
             try:
@@ -606,7 +588,6 @@ class Engine:
 
     def start(self):
         with self.guard:
-            check(not self.demo, "Demo does not connect to the mailbox")
             self._guide(self.settings)
             if (self.root / "paused").exists():
                 self.paused.set()

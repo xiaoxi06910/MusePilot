@@ -18,11 +18,14 @@ codex plugin --help
 1. Install from [the repository marketplace](../README.md#install-in-codex). After updating or installing, open a new plugin-enabled thread. Depending on the client you may need to reload it.
 2. Ask Codex to run MusePilot's `diagnose`. The local echo uses synthetic data and never calls the model. A successful simulation proves only the local protocol.
 3. Ask Codex to run `connect`. Complete the one-time Muse handoff in a dedicated side chat on the paired computer. A local language change regenerates the guide. Ask Muse to reread it.
-4. Check that Muse echoes a fresh test string, Codex records a reply, and a receipt appears. For a phone-only policy the initiating instruction must come from the phone and Muse must be able to identify its origin. Never fill in a missing phone label to force a test through.
+4. Check that Codex echoes a fresh test string from Muse and that Muse acknowledges the matching reply. For a phone-only policy the initiating instruction must come from the phone and Muse must be able to identify its origin. Never fill in a missing phone label to force a test through.
+5. In Muse, select your existing private Space or create one using the [Space guide](../plugins/musepilot/muse/space.en.md). Authorize only the data you want to keep. Ask Muse to verify the result in that Space by task ID.
 
 ## 首次使用
 
-先开一个启用了插件的 Codex 会话，输入“请用 MusePilot 诊断并连接 Muse”。准备好以后，使用返回的接入说明让 Muse 读取 `START.txt` 和 `index.json`。如果已经由助手传达，手机上确认一次即可。日常在该旁聊里说“让 Codex 帮我……”。只有用户主动要求设置或测试连接时才需要发送测试码。
+先开一个启用了插件的 Codex 会话，输入“请用 MusePilot 诊断并连接 Muse”。准备好以后，使用返回的接入说明让 Muse 读取 `START.txt` 和 `index.json`。如果已经由助手传达，手机上确认一次即可。只有用户主动要求设置或测试连接时才需要发送测试码。
+
+在 Muse 中按[协作台说明](../plugins/musepilot/muse/space.zh-CN.md)指定或创建私人 Space。已有协作台就沿用原空间。明确允许保存的内容，请 Muse 写入后按任务编号读回核对。日常在旁聊交代工作，在这个空间查看任务记录、项目和交付。
 
 | 现象 / Symptom | 检查 / Check |
 |---|---|
@@ -31,13 +34,13 @@ codex plugin --help
 | 提示 Python 不存在 / Python missing | 在启动 Codex 的环境里确认 `python --version`。Restart the client after fixing PATH. |
 | 只能在电脑看到回复 / No mobile alert | Muse 的回复和系统推送分别验证。Check the Muse chat and phone notification settings separately. |
 | 任务待核实 / Uncertain | 检查实际文件、事件和原任务编号。Never resubmit automatically. |
-| 中文状态中出现英文 / Mixed languages | 标签可以切换，原话和历史记录保持原文。Recorded user and agent text stays in its original language. |
+| 协作台缺记录 / Missing Space entries | 核对当前空间、筛选条件和写入权限。Check the matching task ID and ask Muse to verify the saved entry. |
 
 ## Upgrade
 
-Pause intake, let running jobs finish and close sessions hosting the old receiver. Back up the private data folder as a unit before changing versions. For a Git marketplace pinned to an older tag, run the removal commands in the README, then use the new install commands. For a local marketplace, replace only the plugin source at its existing location and rerun `codex plugin add musepilot@musepilot-kit`. Reopen Codex and verify that `plugin_version` and the online `receiver_version` both say `0.2.0`. Review `task_access`, the queue and the phone filter before resuming. Ask Muse to reread the updated guide.
+Pause intake, let running jobs finish and close sessions hosting the old receiver. Back up the private data folder as a unit before changing versions. For a Git marketplace pinned to an older tag, run the removal commands in the README, then use the new install commands. For a local marketplace, use a clean copy of the new source at the original location and rerun `codex plugin add musepilot@musepilot-kit`. Reopen Codex and verify that `plugin_version` and the online `receiver_version` both say `0.3.0`. Review `task_access`, the queue and the phone filter before resuming. Ask Muse to reread the updated guide.
 
-升级前暂停派发，等任务结束，关闭承载旧插件的会话，整体备份私有数据目录。旧版若通过 Git 标签安装，按中文说明卸载插件和旧市场，再按新版命令安装。本地市场保留原路径，更新源码后再运行插件安装命令。重开 Codex，核对插件版本与在线接收端版本均为 `0.2.0`，检查权限、队列和来源筛选，确认后恢复派发。让 Muse 重新读取本机接入约定。已有的 `full` 权限、暂停状态和历史会保留。
+升级前暂停派发，等任务结束，关闭承载旧插件的会话，整体备份私有数据目录。旧版若通过 Git 标签安装，按中文说明卸载插件和旧市场，再按新版命令安装。本地市场保留原路径，使用全新解压的源码，避免叠加解压残留旧文件，再运行插件安装命令。重开 Codex，核对插件版本与在线接收端版本均为 `0.3.0`，检查权限、队列和来源筛选，确认后恢复派发。让 Muse 重新读取本机接入约定。已有的 `full` 权限、暂停状态和历史会保留。
 
 ### Optional sidebar setup · 可选侧栏分组
 
@@ -47,7 +50,7 @@ From the extracted repository, with all receivers closed, run `python -B plugins
 
 If Muse cannot read a reply, check the original ID even if the heartbeat is stale. `board` and `mail/board.json` help identify missing entries. Before writing to a private Space, verify permissions and compare IDs. A timeout does not justify replaying a job.
 
-看板为空时先核对当前空间、筛选条件和访问权限。按任务编号与本机索引比对，只补经确认缺失的内容。任务完成、验收回执、协作台记录和手机系统通知应分别核实。
+协作台为空时先核对当前空间、筛选条件和访问权限。按任务编号与本机索引比对，只补经确认缺失的内容。任务完成、验收回执、协作台记录和手机系统通知应分别核实。
 
 ## Development · 开发验证
 
@@ -57,12 +60,11 @@ Run from the repository root in PowerShell. Use a separate folder for work in pr
 python -B test.py
 python -B tests/plugin_smoke.py
 python -B tests/desktop_smoke.py
-python -B demo.py
 ```
 
-The first command runs the unit suite. The next two use temporary account-free configurations. They verify plugin installation, nine MCP tools, read calls and removal, then create two distinct project threads and resume one under the same MUSE group without starting a model turn. The last command rebuilds the offline demo from synthetic examples.
+The first command runs the unit suite. The next two use temporary account-free configurations. They verify plugin installation, eight MCP tools, read calls and removal, then create two distinct project threads and resume one under the same MUSE group without starting a model turn.
 
-正式验收要另跑真实的 Muse 来源测试。先确认用户授权，在旁聊发一个临时编号，核对原话、提示词、返回值与回执是否匹配。不要把私人报告、测试码、用户名、登录资料或真实聊天放进公开截图。
+以上测试不涉及真实 Muse 派单。获得授权后，可在旁聊发起一次测试，核对编号、原话、提示词、答复与回执。协作台写入需要在原空间独立核实。不要公开私人记录、测试码、用户名、登录资料或真实聊天。
 
 ### Reference implementations
 

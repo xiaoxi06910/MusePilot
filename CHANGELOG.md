@@ -1,5 +1,11 @@
 # Changelog · 更新记录
 
+## 0.3.0
+
+Use the existing private Muse Space as the only dashboard. The plugin no longer creates or refreshes local pages. The standalone demo, screenshots and videos are excluded from this release. Clients that used the removed `report` tool can use `board` for task metadata and `history` for details. Neither tool writes to a Space. Project chats, handoffs, files and receipts are preserved.
+
+新版只保留 Muse 内指定的私人协作台。插件不再生成或刷新本机网页，移除了 `report` 工具和旧版演示素材。派单、项目会话、交付和回执继续保留。可用 `board` 核对索引、用 `history` 查详情。协作台仍由 Muse 在授权范围内写回。
+
 ## 0.2.0
 
 - Optional MUSE sidebar group with one persistent Codex chat per project. The setup script selects read-only access and a phone-origin filter. Upgrades preserve local access settings, including an existing `full` policy.

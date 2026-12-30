@@ -259,7 +259,7 @@ class Mailbox(unittest.TestCase):
         self.assertTrue((self.mail / "error-sample2.json").exists())
         self.assertEqual(self.reply()["status"], "cancelled")
 
-    def test_log_and_attachment_preview(self):
+    def test_log_and_attachment_delivery(self):
         self.work = lambda *_: answer(files=[dict(name="对照.csv", content="名称,件数\nA,4")])
         self.send(mode="task", prompt="保留一份表格")
         self.run_tasks()
@@ -270,12 +270,25 @@ class Mailbox(unittest.TestCase):
         self.assertNotIn("token", task)
         self.assertEqual([e["code"] for e in task["events"]],
                          ["queued", "connecting", "turn", "completed", "accepted"])
-        self.assertEqual(self.app.preview("sample1", "对照.csv"), "名称,件数\nA,4")
-        with self.assertRaises(ValueError):
-            self.app.preview("sample1", "../../settings.json")
+        self.assertEqual(task["files"], ["对照.csv"])
+        path = self.app.deliveries / "sample1" / "对照.csv"
+        self.assertEqual(path.read_text(encoding="utf-8-sig"), "名称,件数\nA,4")
+        self.assertFalse((self.root / "report.html").exists())
         self.app.close()
         self.boot()
         self.assertEqual(self.app.snapshot(), [task])
+        self.assertFalse((self.root / "report.html").exists())
+
+    def test_delivery_cannot_overwrite_settings(self):
+        self.app.configure(language="en")
+        settings = self.root / "settings.json"
+        original = settings.read_bytes()
+        self.work = lambda *_: answer(files=[dict(name="../../settings.json", content="{}")])
+        self.send(mode="task")
+        self.run_tasks()
+        self.assertEqual(self.reply()["status"], "failed")
+        self.assertEqual(settings.read_bytes(), original)
+        self.assertFalse((self.app.deliveries / "sample1").exists())
 
     def test_language_and_preferences(self):
         self.app.configure(language="en", muse="Rain", codex="Builder", preferences="short answers")

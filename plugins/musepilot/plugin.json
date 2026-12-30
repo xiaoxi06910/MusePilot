@@ -1,14 +1,14 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "musepilot",
-  "version": "0.2.0",
-  "description": "Receive Meta Muse handoffs in Codex, group project chats and check replies, deliverables and receipts.",
+  "version": "0.3.0",
+  "description": "Receive work from a Muse side chat in Codex and return results and receipts to Muse.",
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "MusePilot",
-        "shortDescription": "Review Muse prompts, Codex results and receipts",
-        "longDescription": "Connect Muse and Codex on Windows. Compare the original request with the prompt, follow project chats and recover the local task index. 支持按项目续接会话、核对提示词、交付和验收回执。",
+        "shortDescription": "Receive tasks from Muse and return results",
+        "longDescription": "Continue each project in Codex. With your permission, Muse can record results in the private Space you choose. 在 Muse 旁聊派单，Codex 按项目处理并回传，由 Muse 按授权更新私人协作台。",
         "developerName": "小西 | XiaoXi",
         "category": "Productivity",
         "capabilities": [
@@ -17,7 +17,7 @@
         ],
         "defaultPrompt": [
           "Connect MusePilot to my Muse side chat.",
-          "显示 MusePilot 最近的任务、提示词和交付记录。",
+          "用 MusePilot 核对最近的派单和交付回执。",
           "Check whether MusePilot is receiving handoffs."
         ],
         "brandColor": "#006A56",

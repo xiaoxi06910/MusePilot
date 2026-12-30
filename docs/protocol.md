@@ -25,7 +25,7 @@ The private root is `%LOCALAPPDATA%\MusePilot`. Keep it out of version control, 
 | Path | Purpose / 用途 |
 |---|---|
 | `mail/START.txt` | Localized one-time handoff guide / Muse 本机接入约定 |
-| `mail/SPACE.txt` | Optional private Space template / 可选私人看板提示词 |
+| `mail/SPACE.txt` | Private Space instructions / 私人协作台说明 |
 | `mail/index.json` | Last heartbeat, pause state and 50 recent IDs / 心跳与近期索引 |
 | `mail/board.json` | Rebuildable task index with private project names / 可重建的本机任务索引 |
 | `mail/send-<id>.json` | One complete UTF-8 task / 原话与整理稿 |
@@ -35,17 +35,14 @@ The private root is `%LOCALAPPDATA%\MusePilot`. Keep it out of version control, 
 | `tasks.sqlite` | Local journal including prompts and text attachments / 本地历史 |
 | `desktop.json`, `sidebar.json` | Optional local access policy and project binding / 本机权限和分组绑定 |
 | `deliveries/<id>/` | New output directory for this ID / 交付文件 |
-| `report.html` | Private snapshot created on request / 本机报告，含原话与文件预览 |
-
-The report contains up to 100 recent jobs and their eligible text previews. After it is requested, the receiver updates it on job changes. Refresh the local page to see the new version. The report is separate from a Muse Space. Do not publish or forward the report.
 
 ## Checking the board · 核对协作台
 
-The `board` tool reads the journal. It accepts a zero-based `offset` and `limit` from 1 to 100 (default 20). Follow `next_offset` until it is null. The file contains all rows in reverse creation order. Schema 1 includes `updated`, `counts` and `tasks`. Each row contains IDs, project, origin, mode, state, times, receipt, answer presence, file count and event codes with timestamps. Project names can be sensitive. The index excludes message bodies, filenames, receipt tokens and thread links. `has_answer` records any nonempty answer. Both `text_results` and the delivery view count only completed task-mode text results with an answer, no open question and no files. Check the receipt separately.
+The `board` tool reads the journal. It accepts a zero-based `offset` and `limit` from 1 to 100 (default 20). Follow `next_offset` until it is null. `mail/board.json` lists all rows in reverse creation order. Schema 1 includes `updated`, `counts` and `tasks`. Each row contains IDs, project, origin, mode, state, times, receipt, answer presence, file count and event codes with timestamps. Project names can be sensitive. The index excludes message bodies, filenames, receipt tokens and thread links. `has_answer` records any nonempty answer. `text_results` counts completed task-mode replies with an answer, no open question and no files. Muse should check the requested deliverable before listing a text draft in the Space. Check the receipt separately.
 
-接收端约每 10 秒更新一次心跳。发现任务索引或最近 50 条任务的回复文件缺失时，从本机历史重建。重启接收端会重建全部回复。该机制不能恢复已删除的数据库、成果原件或 Muse 私人空间。索引不含原话或提示词。授权后可通过 `history` 按编号核对详情。旁聊按接入约定跟踪约两分钟，超时后按原编号再查。心跳过期或查不到回复时应报告待核实。
+接收端约每 10 秒更新一次心跳。发现任务索引或最近 50 条任务的回复文件缺失时，从本机历史重建。重启接收端会重建全部回复。该机制不能恢复已删除的数据库、成果原件或 Muse 私人空间。索引不含原话或提示词。授权后可通过 `history` 按编号核对详情。旁聊按接入约定跟踪约两分钟，超时后按原编号再查。心跳过期或查不到回复时将状态标为待核实。
 
-The Space and side-chat templates are instructions for Muse. The plugin cannot watch or write to that Space directly. Check the selected Space, filters and access first. Obtain approval for the proposed restoration, preserve manual notes, update existing entries by ID and verify the result in Muse. Never re-run a task to repopulate a view.
+Use one designated private Muse Space for task records, projects and deliveries. Muse follows the Space and side-chat instructions within the permissions granted by the user. The plugin cannot watch or write to that Space directly. Check the selected Space, filters and access first. Obtain approval for the proposed restoration, preserve manual notes, update existing entries by ID and verify the result in Muse. Never re-run a task to repopulate a view.
 
 ## Lifecycle · 任务流程
 
@@ -68,6 +65,6 @@ Each project runs one job at a time. Up to two projects can proceed in parallel.
 
 Terminal results include completed, question, cancelled, failed and uncertain. The sender copies the matching response token into an acknowledgment containing id, token, receipt and review. A completed job may receive read, accepted or changes. Other results allow read only. Never equate a finished Codex response with a delivered phone notification.
 
-支持 UTF-8 文本附件，扩展名为 txt、md、json、csv、py、js、ts、css、html。每次最多 4 份，单份 48 KiB，合计 96 KiB。整份请求最大 180 KiB。这些是传输限制，模型上下文仍可能截断内容。报告只读展示文本，不执行代码或表格公式。交付文件如需用其他程序打开，先检查内容。
+支持 UTF-8 文本附件，具体格式见[旁聊接入约定](../plugins/musepilot/muse/handoff.zh-CN.md)。每次最多 4 份，单份 48 KiB，合计 96 KiB。整份请求最大 180 KiB。这些是传输限制，模型上下文仍可能截断内容。交付文件如需用其他程序打开，先检查内容。
 
 卸载会保留数据。停止所有承载插件的 Codex 会话后，可自行备份并清理本机目录。不要只清空数据库却保留待投递的文件，否则旧任务可能再次入队。

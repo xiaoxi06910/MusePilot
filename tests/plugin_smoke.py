@@ -13,7 +13,7 @@ from time import monotonic
 ROOT = Path(__file__).resolve().parents[1]
 MARKET = "musepilot-kit"
 PLUGIN = f"musepilot@{MARKET}"
-TOOLS = {"status", "history", "board", "connect", "settings", "report", "cancel", "pause", "diagnose"}
+TOOLS = {"status", "history", "board", "connect", "settings", "cancel", "pause", "diagnose"}
 
 
 def require(ok, reason):
@@ -82,7 +82,7 @@ def exercise(process, cwd):
     thread = info["thread"]["id"]
     rows = rpc(3, "mcpServerStatus/list", threadId=thread, serverName="musepilot")["data"]
     tools = next((row["tools"] for row in rows if row["name"] == "musepilot"), {})
-    require(TOOLS <= set(tools), "Missing MusePilot MCP tools")
+    require(set(tools) == TOOLS, "Unexpected MusePilot MCP tool list")
 
     def call(number, tool):
         result = rpc(number, "mcpServer/tool/call", threadId=thread, server="musepilot", tool=tool, arguments={})
@@ -146,4 +146,4 @@ if __name__ == "__main__":
         # Never print raw CLI errors, absolute paths or session identifiers.
         detail = str(err) if type(err) is RuntimeError else type(err).__name__
         sys.exit(f"FAIL: {detail}")
-    print("PASS: install, plugin list, nine MCP tools, offline status, empty history, board and removal. No model turn.")
+    print("PASS: install, plugin list, eight MCP tools, offline status, empty history, board and removal. No model turn.")

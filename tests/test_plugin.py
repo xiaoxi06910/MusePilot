@@ -1,13 +1,22 @@
 import json
 import os
 from pathlib import Path
-import re
 from tempfile import TemporaryDirectory
 import time
 import unittest
 
 from engine import atomic, encode
+from plugin_smoke import ROOT, TOOLS
 import server
+
+
+class DistributionTests(unittest.TestCase):
+    def test_no_standalone_dashboard(self):
+        for pattern in ("demo.py", "docs/*.html", "screenshots/*.png", "MusePilot-*.mp4",
+                        "plugins/musepilot/**/*.html", "plugins/musepilot/scripts/demo.py",
+                        "plugins/musepilot/scripts/report.py"):
+            with self.subTest(pattern=pattern):
+                self.assertEqual(list(ROOT.glob(pattern)), [])
 
 
 @unittest.skipUnless(os.name == "nt", "Windows named receiver lock")
@@ -69,21 +78,40 @@ class PluginTests(unittest.TestCase):
         self.until(lambda: (self.root / "deliveries/sample456/rows.csv").exists())
         self.assertEqual(self.calls, ["sample123", "sample456"])
 
-    def test_report_escaped_and_live_updates(self):
+    def test_removed_tool_cannot_create_a_page(self):
+        tools = server.handle(self.first, {"method": "tools/list"})["tools"]
+        self.assertCountEqual([tool["name"] for tool in tools], TOOLS)
+        call = {"method": "tools/call", "params": {"name": "report", "arguments": {}}}
+        self.assertTrue(server.handle(self.first, call)["isError"])
+        self.assertFalse((self.root / "report.html").exists())
+
+    def test_board_and_history_leave_existing_snapshot_untouched(self):
+        old = self.root / "report.html"
+        old.write_bytes(b"archived snapshot")
         self.first.call("connect", {})
-        path = Path(self.first.call("report", {})["file"])
+        self.assertEqual(old.read_bytes(), b"archived snapshot")
         self.send("example1")
-        def rendered():
-            text = path.read_text(encoding="utf-8")
-            self.assertNotIn("</script><img src=x>", text)
-            return "rows.csv" in text
-        self.until(rendered)
-        text = path.read_text(encoding="utf-8")
-        payload = json.loads(re.search(r'id="records">(.*?)</script>', text).group(1))
-        self.assertFalse(payload["demo"])
-        self.assertEqual(payload["tasks"][0]["original"], "</script><img src=x>")
-        self.assertNotIn("token", payload["tasks"][0])
-        self.assertEqual(payload["tasks"][0]["previews"]["rows.csv"], "A,B\n2,4\n")
+        reply = self.root / "mail" / "reply-example1.json"
+        self.until(lambda: reply.exists() and json.loads(reply.read_text(encoding="utf-8"))["status"] == "completed")
+        token = json.loads(reply.read_text(encoding="utf-8"))["token"]
+        self.assertEqual(old.read_bytes(), b"archived snapshot")
+        atomic(self.root / "mail" / "ack-example1.json",
+               encode(dict(id="example1", token=token, receipt="accepted", review="Checked table")))
+        self.until(lambda: self.first.call("board", {})["tasks"][0]["receipt"] == "accepted")
+        summary, = self.first.call("board", {})["tasks"]
+        self.assertEqual(summary["file_count"], 1)
+        self.assertFalse(summary["text_result"])
+        self.assertNotIn("original", summary)
+        task = self.first.call("history", {"id": summary["id"]})
+        self.assertEqual(task["original"], "</script><img src=x>")
+        self.assertEqual(task["prompt"], "make a CSV")
+        self.assertEqual(task["answer"], "Four")
+        self.assertEqual(task["review"], "Checked table")
+        self.assertNotIn("token", task)
+        self.assertEqual(task["files"], ["rows.csv"])
+        table = Path(task["delivery_folder"]) / "rows.csv"
+        self.assertEqual(table.read_text(encoding="utf-8-sig"), "A,B\n2,4\n")
+        self.assertEqual(old.read_bytes(), b"archived snapshot")
 
     def test_invalid_tool_input(self):
         for name, args in [("history", {"id": "../escape"}), ("pause", {"paused": 1}),

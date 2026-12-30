@@ -48,7 +48,7 @@ def app_server(cwd):
                     return event["result"]
 
         try:
-            rpc("initialize", clientInfo=dict(name="musepilot_desktop_setup", version="0.2.0"),
+            rpc("initialize", clientInfo=dict(name="musepilot_desktop_setup", version="0.3.0"),
                 capabilities=dict(experimentalApi=True))
             rpc("initialized")
             yield rpc
