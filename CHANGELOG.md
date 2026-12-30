@@ -1,5 +1,11 @@
 # Changelog · 更新记录
 
+## 0.4.0
+
+授权后，Muse 会在指定的私人协作台里跟进新的手机派单。任务详情保留完整提示词、执行时间线、答复和可同步的文本文件。插件单独核对协作台回读的版本、字数与文件清单。历史任务不自动补传。新版采用 MC 图标，并修复了错误回执被反复读取的问题。
+
+After opt-in, Muse can record full prompts, progress, replies and supported text outputs from new phone jobs in one private Space. The plugin checks the saved version, character counts and file list separately from task acceptance. Existing jobs stay unchanged. This release adds the MC icon and prevents error reports from generating further errors.
+
 ## 0.3.0
 
 Use the existing private Muse Space as the only dashboard. The plugin no longer creates or refreshes local pages. The standalone demo, screenshots and videos are excluded from this release. Clients that used the removed `report` tool can use `board` for task metadata and `history` for details. Neither tool writes to a Space. Project chats, handoffs, files and receipts are preserved.

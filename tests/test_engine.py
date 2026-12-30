@@ -61,6 +61,37 @@ class Mailbox(unittest.TestCase):
             self.assertFalse(worker.is_alive())
         self.app._tick()
 
+    def test_diagnostics_do_not_generate_more_diagnostics_after_restart(self):
+        kinds = ("cancel", "ack", "synced")
+        for kind in kinds:
+            self.event(kind, "sample1", unexpected=True)
+        self.app._tick()
+        for p in self.mail.glob("*-error-*.json"):
+            os.utime(p, (1, 1))
+        self.app.close()
+        self.boot()
+        for _ in range(3):
+            self.app._tick()
+        self.assertEqual({p.name for p in self.mail.glob("*-error-*.json")},
+                         {f"{kind}-error-sample1.json" for kind in kinds})
+        self.assertFalse(self.calls)
+
+    def test_error_prefix_in_real_id_preserves_the_other_request(self):
+        self.event("cancel", "error-sample1")
+        other = self.mail / "cancel-error-sample1.json"
+        before = other.read_bytes()
+        self.event("cancel", "sample1", unexpected=True)
+        self.app._tick()
+        self.assertEqual(other.read_bytes(), before)
+        self.assertTrue((self.mail / "cancel.error-sample1.json").exists())
+        self.event("cancel", "sample1")
+        self.send("error-sample1")
+        self.run_tasks()
+        self.assertEqual(other.read_bytes(), before)
+        self.assertFalse((self.mail / "cancel.error-sample1.json").exists())
+        self.assertEqual(self.reply("error-sample1")["status"], "cancelled")
+        self.assertFalse(self.calls)
+
     def test_duplicate_and_changed_payload_survive_reboot(self):
         self.send()
         self.run_tasks()

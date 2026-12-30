@@ -13,10 +13,11 @@ from pathlib import Path
 
 import codex_io
 import desktop
+import space_sync
 
 ID = r"[a-z0-9][a-z0-9_-]{5,47}"
-VERSION = "0.3.0"
-EVENT = re.compile(rf"(send|cancel|ack)-({ID})\.json")
+VERSION = "0.4.0"
+EVENT = re.compile(rf"(send|cancel|ack|synced)-({ID})\.json")
 FINAL = {"question", "completed", "cancelled", "failed", "uncertain"}
 TEMPLATES = Path(__file__).resolve().parents[1] / "muse"
 DEFAULT_LANGUAGE = "zh-CN" if (locale.getlocale()[0] or "").lower().startswith(("zh", "chinese")) else "en"
@@ -85,7 +86,7 @@ def text_field(value, limit, name, empty=False):
 
 
 def normalized(data):
-    accepted = {"id", "project", "mode", "original", "prompt", "parent", "files", "revision", "origin"}
+    accepted = {"id", "project", "mode", "original", "prompt", "parent", "files", "revision", "origin", "no_space"}
     check(not data.keys() - accepted, "任务中有不支持的字段")
     check(data.get("mode") in ("task", "discuss", "review"), "mode 只允许 task、discuss 或 review")
     project = text_field(data.get("project"), 60, "项目").strip()
@@ -97,11 +98,13 @@ def normalized(data):
     parent = data.get("parent", "")
     check(parent == "" or isinstance(parent, str) and re.fullmatch(ID, parent), "parent 编号无效")
     revision = data.get("revision", False)
+    no_space = data.get("no_space", False)
+    check(type(no_space) is bool, "no_space 必须是布尔值")
     check(type(revision) is bool and (not revision or parent), "修订必须指定 parent")
     files = data.get("files", [])
     codex_io.validate_files(files)
     return dict(id=data["id"], project=project, mode=data["mode"], original=original,
-                prompt=prompt, parent=parent, revision=revision, files=files, origin=origin)
+                prompt=prompt, parent=parent, revision=revision, files=files, origin=origin, no_space=no_space)
 
 
 class Engine:
@@ -125,6 +128,15 @@ class Engine:
         self.db.execute("CREATE TABLE IF NOT EXISTS cancelled_early(id TEXT PRIMARY KEY)")
         self._dirty = set()
         self._board_due = True
+        self.space_flag = self.root / "space-sync.enabled"
+
+    @property
+    def space_enabled(self):
+        try:
+            return self.space_flag.is_file() and read_text(self.space_flag, 8) == "1"
+        except (OSError, ValueError):
+            self.error = "Invalid local Space opt-in / 自动跟进开关无法核实，已停止导出"
+            return False
 
     def reload_settings(self):
         config = self.root / "settings.json"
@@ -159,12 +171,17 @@ class Engine:
             atomic(self.mail / name, data.replace("{{MAIL}}", str(self.mail)))
 
     def configure(self, **options):
+        sync = options.pop("space_sync", None)
+        check(sync is None or type(sync) is bool, "Invalid Space option")
         saved = self._settings(**{**self.settings, **options})
         with self.guard:
             plain(self.root)
             plain(self.mail)
             self._guide(saved)
-            atomic(self.root / "settings.json", encode(saved))
+            if options:
+                atomic(self.root / "settings.json", encode(saved))
+            if sync is not None:
+                atomic(self.space_flag, "1" if sync else "0")
             self.settings = saved
             self._beat = 0
 
@@ -180,6 +197,8 @@ class Engine:
         info.update(updates, updated=now())
         status = status or row["status"]
         info["events"].append(dict(at=info["updated"], code=code or status, detail=info["detail"]))
+        if "space" in info:
+            info["space"].update(version=len(info["events"]), state="pending")
         if status in FINAL and not info.get("token"):
             info["token"] = secrets.token_hex(8)
         with self.db:
@@ -217,9 +236,11 @@ class Engine:
                 if re.search(r"[/\\]|://|^[A-Za-z]:", summary["project"]):
                     summary["project"] = "[private path]"
                 summary["has_answer"] = bool(info["answer"].strip())
-                summary["file_count"] = len(info["files"])
+                if "space" in info:
+                    summary["space"] = info["space"]
+                summary["file_count"] = len(info["files"]) + len(info.get("local_files", []))
                 summary["text_result"] = (info["status"] == "completed" and info["mode"] == "task"
-                                          and not info["question"].strip() and not info["files"]
+                                          and not info["question"].strip() and not summary["file_count"]
                                           and summary["has_answer"])
                 summary["events"] = [{"at": ev["at"], "code": ev["code"]} for ev in info["events"]]
                 tasks.append(summary)
@@ -266,6 +287,23 @@ class Engine:
     def _ingest(self, kind, key, obj):
         check(type(obj) is dict and obj.get("id") == key, "正文 id 必须与文件名一致")
         row = self._get(key)
+        if kind == "synced":
+            check(row and self.space_enabled, "Unknown or disabled Space task")
+            state = space_sync.verify(row, obj)
+            if state:
+                info = json.loads(row["info"])
+                receipt = info["space"]
+                if receipt["state"] not in (state, "reported"):
+                    receipt.update(state=state, confirmed=obj["version"], at=now())
+                    # Keep the first successful in-flight observation even after completion.
+                    if state == "reported" and row["status"] == "running" and any(
+                            ev["code"] == "turn" for ev in info["events"]):
+                        receipt.setdefault("running_observed_at", receipt["at"])
+                    # Never append a task event in response to a Space read-back.
+                    with self.db:
+                        self.db.execute("UPDATE jobs SET info=? WHERE id=?", (encode(info), key))
+                    self._dirty.add(key)
+            return
         if kind == "cancel":
             check(set(obj) == {"id"}, "取消只需 id")
             if row:
@@ -320,6 +358,9 @@ class Engine:
         info = dict(created=stamp, updated=stamp, detail="等待执行", answer="", question="", files=[],
                     events=[dict(at=stamp, code="queued", detail="等待执行")],
                     receipt="", review="", revisions=revisions)
+        # Enroll once on first intake. Reopening or replaying old mail never opts it in.
+        if req["origin"] == "phone" and not req["no_space"] and self.space_enabled:
+            info["space"] = dict(version=1, state="pending", confirmed=0)
         with self.db:
             self.db.execute("INSERT INTO jobs VALUES (?,?,?,?,?,NULL)",
                             (key, project, "queued", encode(req), encode(info)))
@@ -344,7 +385,7 @@ class Engine:
                 sig = (s.st_mtime_ns, s.st_size, s.st_ino)
                 if self.seen.get(p.name) != sig:
                     pending.append((s.st_mtime_ns, p, sig, *match.groups()))
-        priority = {"cancel": 0, "ack": 1, "send": 2}
+        priority = {"cancel": 0, "ack": 1, "send": 2, "synced": 3}
         for _, p, sig, kind, key in sorted(pending, key=lambda item: (priority[item[3]], item[0])):
             error = self.mail / (("" if kind == "send" else kind + "-") + f"error-{key}.json")
             try:
@@ -354,8 +395,23 @@ class Engine:
                 self.error = f"暂时无法读写 {p.name}，将重试"
 
     def _accept_file(self, p, sig, kind, key, error):
+        # A normal ID can start with "error-". Never clear or replace another
+        # request when its name overlaps the diagnostic for this one.
+        if kind != "send" and error.is_file():
+            try:
+                current = json.loads(read_text(error, 180 * 1024), object_pairs_hook=unique)
+            except (ValueError, RecursionError):
+                current = None
+            if not isinstance(current, dict) or current.get("source") != p.name:
+                error = self.mail / f"{kind}.error-{key}.json"
         try:
             body = json.loads(read_text(p, 180 * 1024), object_pairs_hook=unique)
+            # Generated ack/cancel/synced diagnostics resemble valid input names.
+            if (kind != "send" and key.startswith("error-") and isinstance(body, dict)
+                    and "error" in body and body.get("id") == key[6:]
+                    and body.get("source") == f"{kind}-{key[6:]}.json"):
+                self.seen[p.name] = sig
+                return
             self._ingest(kind, key, body)
             if error.exists():
                 error.unlink()
@@ -374,20 +430,29 @@ class Engine:
     def _flush(self, *, online=True):
         plain(self.mail)
         heartbeat = time.monotonic() >= self._beat
+        sync = self.space_enabled
         if heartbeat:
             # A missing return file is a delivery problem. Rebuild it without running the job.
-            for (key,) in self.db.execute("SELECT id FROM jobs ORDER BY rowid DESC LIMIT 50"):
-                if not (self.mail / f"reply-{key}.json").is_file():
+            for key, enrolled in self.db.execute(
+                    "SELECT id,json_type(info,'$.space') FROM jobs ORDER BY rowid DESC LIMIT 50"):
+                if (not (self.mail / f"reply-{key}.json").is_file()
+                        or (sync and enrolled and not (self.mail / f"space-{key}.json").is_file())):
                     self._dirty.add(key)
         changed = bool(self._dirty)
         self._board_due |= changed
         for key in list(self._dirty):
-            info = self._public(self._get(key))
+            row = self._get(key)
+            info = self._public(row)
             try:
                 atomic(self.mail / f"reply-{key}.json", encode(info))
+                if sync and "space" in info:
+                    path = self.mail / f"space-{key}.json"
+                    body = encode(space_sync.packet(row))
+                    if not path.is_file() or read_text(path, 2 * 1024 * 1024) != body:
+                        atomic(path, body)
                 self._dirty.remove(key)
-            except OSError:
-                self.error = f"回执 {key} 暂时无法写入，已保留原结果"
+            except (OSError, ValueError):
+                self.error = f"回执或协作台记录 {key} 暂时无法写入，已保留原结果"
         board = self.mail / "board.json"
         if self._board_due or (heartbeat and not board.is_file()):
             try:
@@ -396,13 +461,19 @@ class Engine:
             except OSError:
                 self._board_due = True
                 self.error = "Board index pending / 任务索引待更新"
-        if changed or not online or self._state != self.paused.is_set() or heartbeat:
-            recent = [dict(id=r["id"], project=r["project"], status=r["status"])
-                      for r in self.db.execute("SELECT id,project,status FROM jobs ORDER BY rowid DESC LIMIT 50")]
+        state = self.paused.is_set(), sync
+        if changed or not online or self._state != state or heartbeat:
+            recent = []
+            for r in self.db.execute(
+                    "SELECT id,project,status,json_extract(info,'$.space.state') AS delivery "
+                    "FROM jobs ORDER BY rowid DESC LIMIT 50"):
+                item = dict(id=r["id"], project=r["project"], status=r["status"])
+                if sync and r["delivery"]:
+                    item["space_state"] = r["delivery"]
+                recent.append(item)
             projects = desktop.project_candidates(self.db)
-            self._state = self.paused.is_set()
-            atomic(self.mail / "index.json", encode(dict(online=online, paused=self._state, updated=now(), version=VERSION,
-                                                         board_ready=not self._board_due,
+            atomic(self.mail / "index.json", encode(dict(online=online, paused=state[0], updated=now(), version=VERSION,
+                                                         board_ready=not self._board_due, space_sync=sync,
                                                          projects=projects, project_routing="by-project",
                                                          sidebar_group="MUSE" if (self.root / "sidebar.json").is_file() else None,
                                                          task_access=desktop.access_at(self.root),
@@ -410,6 +481,7 @@ class Engine:
                                                          desktop_projects=(self.root / "desktop.json").is_file(),
                                                          phone_only=self.settings["phone_only"],
                                                          recent=recent)))
+            self._state = state
             self._beat = time.monotonic() + 10
 
     def _launch(self):
@@ -548,6 +620,7 @@ class Engine:
                              else self._deliver(key, files))
                     self._save(key, "question" if question else "completed", output=files,
                                answer=result["answer"], question=question, files=names,
+                               local_files=result.get("local_files", []) if not question else [],
                                detail="需要补充信息" if question else "Codex 已完成，等待 Muse 复核")
         except codex_io.Cancelled as exc:
             with self.guard:

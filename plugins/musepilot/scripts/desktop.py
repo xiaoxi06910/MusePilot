@@ -1,9 +1,11 @@
 """Optional per-computer desktop threads. No mail field can set a workspace or permission profile."""
 import json
+import ntpath
 import os
 from queue import Empty
 from pathlib import Path
 import re
+import stat
 import unicodedata
 from time import monotonic, sleep
 import uuid
@@ -340,26 +342,69 @@ def queue_to_owner(route, inbox, write, cancel, progress, deadline):
     raise Uncertain("桌面会话未返回对应的完整答复，未重发。")
 
 
+_LOCAL_OUTPUTS = {
+    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".odt", ".ods", ".odp",
+    ".wps", ".et", ".dps", ".rtf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif",
+    ".bmp", ".tif", ".tiff", ".heic", ".svg", ".mp4", ".mov", ".mkv", ".avi", ".webm",
+    ".m4v", ".mp3", ".wav", ".flac", ".m4a", ".aac", ".ogg", ".opus",
+}
+_PRIVATE_OR_TEMP = re.compile(
+    r"密码|密钥|凭据|凭证|令牌|私钥|临时文件|"
+    r"(?:^|[. _-])(?:auth|credentials?|secrets?|passwords?|tokens?|cookies?|private|api[-_]?keys?|"
+    r"settings|config(?:uration)?|env|tmp|temp|temporary|partial|part|bak|backup|crdownload)(?:$|[. _-])")
+
+
+def _delivery_name(name):
+    """Apply Windows filename rules to metadata as well as text attachments."""
+    folded = unicodedata.normalize("NFKC", name).casefold()
+    return (bool(name) and name.isprintable() and name == name.strip() and len(name.encode("utf-16-le")) <= 510
+            and ntpath.basename(folded) == folded and not ntpath.isreserved(folded)
+            and not folded.startswith((".", "~", "$", "#")) and not _PRIVATE_OR_TEMP.search(folded)
+            and folded not in {"desktop.json", "sidebar.json", "index.json", "board.json", "start.txt", "space.txt"}
+            and not re.fullmatch(r"(?:send|reply|ack|cancel|error|space|synced)[.-].*\.json", folded))
+
+
 def response(route, text):
     from engine import plain, read_text
     if not text or not text.strip():
         raise RuntimeError("未收到最终答复，请检查桌面会话。")
     answer = text.strip()
     question = answer if answer.startswith("【需要确认】") else ""
-    files = []
+    files, local_files = [], []
     folder = route["delivery"]
-    if route["execute"] and folder.exists() and not question:
+    if route["execute"] and not question and os.path.lexists(folder):
         plain(folder.parent)
         plain(folder)
+        ignored = stat.FILE_ATTRIBUTE_HIDDEN | stat.FILE_ATTRIBUTE_SYSTEM | stat.FILE_ATTRIBUTE_TEMPORARY
+        names = set()
         for path in sorted(folder.iterdir()):
-            if not path.is_file():
-                continue
             try:
+                entry = plain(path)
+                if (not stat.S_ISREG(entry.st_mode) or entry.st_nlink != 1
+                        or getattr(entry, "st_file_attributes", 0) & ignored or not _delivery_name(path.name)
+                        or path.name.casefold() in names):
+                    continue
+                names.add(path.name.casefold())
+                # Never open media, office documents or other non-text formats.
+                metadata = dict(name=path.name, bytes=entry.st_size)
+                if path.suffix.lower() in _LOCAL_OUTPUTS:
+                    local_files.append(metadata)
+                    continue
+                validate_files([dict(name=path.name, content="")])
+                if entry.st_size > 48 * 1024 + 3 or len(files) == 4:
+                    local_files.append(metadata)
+                    continue
                 item = dict(name=path.name, content=read_text(path, 48 * 1024 + 3))
-                validate_files(files + [item])
+                if "\0" in item["content"]:
+                    continue
+                try:
+                    validate_files(files + [item])
+                except ValueError:
+                    local_files.append(metadata)
+                    continue
             except (ValueError, OSError):
                 continue
             files.append(item)
-        if len(files) < len(list(folder.iterdir())):
-            answer += "\n另有未列入文本预览的成果，请在本机按任务编号核对目录。"
-    return dict(answer=answer, question=question, files=files, delivered=True)
+        if local_files:
+            answer += "\n另有成果仅在本机可用，未传至手机。"
+    return dict(answer=answer, question=question, files=files, local_files=local_files, delivered=True)

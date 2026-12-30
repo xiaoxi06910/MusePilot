@@ -23,6 +23,7 @@ settings.json
 desktop.json
 sidebar.json
 session.lock
+space-sync.enabled
 report.html
 report.html.tmp
 connected

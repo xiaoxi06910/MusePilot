@@ -1,55 +1,55 @@
+<img src="plugins/musepilot/assets/icon.png" width="72" height="72" alt="">
+
 # MusePilot
 
-[English](README.md) · [下载插件](https://github.com/xiaoxi06910/MusePilot/releases/latest) · [升级与排错](docs/setup.md#upgrade)
+[English](README.md) · [下载 v0.4.0](https://github.com/xiaoxi06910/MusePilot/releases/tag/v0.4.0) · [升级指南](docs/setup.md#upgrade) · [常见问题](docs/setup.md)
 
-**在 Muse 旁聊交代工作，在 Muse 私人协作台查看进度和成果。** MusePilot 是 Windows 版 Codex 插件。你明确交代任务后，Muse 保留原话，整理提示词，交给 Codex 处理，再按任务编号核对回复。日常无需自己复制提示词。
+**手机上向 Muse 交代工作，在 Muse 私人协作台查看进度和成果。** Muse 保留你的原话，整理提示词，交给 Windows 上的 Codex 处理。开启自动跟进后，Muse 会按任务编号持续更新同一条记录。
 
-## 在 Muse 里怎么用
-
-在已接入的旁聊说「让 Codex 帮我写一条周末市集通知。周六开场从上午九点推迟到十点，地点不变。只给我草稿，不要发出去。」续做时沿用原项目名，查进度时用原任务编号。
-
-指定一个 **Muse 私人 Space** 作为协作台。授权 Muse 写回并核对后，就能在里面查看三类记录。
-
-| 位置 | 可以查看的内容 |
+| 协作台视图 | 可以核对的内容 |
 |---|---|
-| 任务记录 | 获准保存的原话和实际提示词、进度、追问及验收回执 |
-| 项目 | 同一项工作的历次任务与续做关系 |
-| 交付中心 | 核对过的文字成稿、文件与来源 |
-
-插件通过本机文件回传结果。Muse 需要有权写入该私人空间，并在写入后回读核对。任务完成不代表协作台已经更新或手机已经收到推送。记录缺失时先查原编号，避免重复派单。
+| 任务记录 | 用户原话、实际转交的完整提示词、带时间的执行进度、追问与验收回执 |
+| 项目 | 按工作项目归类的任务与续做记录 |
+| 交付中心 | 文字成稿和支持的小型文本文件。大文件和二进制文件保留在电脑上。 |
 
 ## 安装插件
 
-需要 Windows 10 或 11、可用 `python` 命令启动的 Python 3.13、已登录且支持本地插件与隔离会话的 Codex CLI，以及已获本机文件访问权限的 Muse Windows 客户端。无需第三方 Python 包。已有安装请先看[升级步骤](docs/setup.md#upgrade)。
+需要 Windows 10 或 11、能用 `python` 命令启动的 Python 3.13、已登录且支持插件与 App Server 的原生 Codex CLI，以及有权访问本机文件的 Muse Windows 客户端。无需第三方 Python 包。已有安装请先看[升级步骤](docs/setup.md#upgrade)。
 
-在 PowerShell 运行以下命令。
+已安装 Git 的用户可在 PowerShell 运行以下命令。
 
 ```powershell
-codex plugin marketplace add xiaoxi06910/MusePilot --ref v0.3.0
+codex plugin marketplace add xiaoxi06910/MusePilot --ref v0.4.0
 codex plugin add musepilot@musepilot-kit
 codex plugin list --marketplace musepilot-kit --json
 ```
 
-也可完整解压发布页的 ZIP，保留隐藏的 `.agents` 文件夹。进入同时含有 `.agents` 和 `plugins` 的目录，把第一行换成 `codex plugin marketplace add .`，再执行后两行。请保留这个目录及其位置。
+**通过 ZIP 安装**时，完整解压[发布包](https://github.com/xiaoxi06910/MusePilot/releases/tag/v0.4.0)，保留隐藏的 `.agents` 文件夹。在同时包含 `.agents` 和 `plugins` 的目录打开 PowerShell，将第一行换成 `codex plugin marketplace add .`，再执行后两行。请保留解压目录及其位置。
 
-如需在 Codex 的 **MUSE** 分组中为每个项目保留一条独立会话，首次连接前可在解压目录运行下方命令。它会创建或复用兼容的分组、启用只读桌面会话，并只接收带手机来源标记的任务。会话保存在 Codex 历史中，旧会话不会自动迁移。
-
-```powershell
-python -B plugins/musepilot/scripts/setup_desktop.py --language zh-CN
-```
+如需在 Codex 侧栏的 **MUSE** 分组下为每个项目保留一条会话，首次连接前可在解压目录运行 `python -B plugins/musepilot/scripts/setup_desktop.py --language zh-CN`。启用后仅接收带手机来源标记的派单，会话保存在 Codex 历史中。
 
 ## 首次接入
 
-1. 新开一个启用插件的 Codex 会话，说「用 MusePilot 检查连接并接入 Muse」。接收任务会使用你的 Codex 额度。
-2. 在专用 Muse 旁聊确认一次性接入说明。若要求手机发起，就在手机上确认。核对随机测试码、对应回复和回执。
-3. 请 Muse 按[私人协作台说明](plugins/musepilot/muse/space.zh-CN.md)使用你指定的 Space。已有协作台就沿用原空间，说明可以保存哪些内容。确认 Muse 能写入并读回对应记录。
-4. 保持承载插件的 Codex 会话可用。关闭最后一个承载会话后停止接收，重新加载可继续排队中的任务。结果不明的任务需先核实。
+1. **在 Codex 新会话里**说「用 MusePilot 诊断并接入 Muse」。保持电脑在线，至少留一个启用插件的会话。接收任务会使用你的 Codex 额度。
+2. **在手机 Muse 里**开一个专用旁聊，把上一步返回的一次性接入说明交给 Muse。核对测试码、回复和回执是否一致。
+3. **在同一旁聊里**指定唯一的私人 Space。确认[协作台说明](plugins/musepilot/muse/space.zh-CN.md)后说「请按 MusePilot 通信目录的 `SPACE.txt` 设置这个协作台。以后手机派单只在这里记录原话、完整提示词、进度、答复和支持的文本文件，每次写入后回读核对。」
+4. **回到 Codex**，说「为 MusePilot 的新手机派单开启私人协作台自动跟进，并检查状态」。此功能默认关闭。确认 `status` 里的 `online`、`space_sync` 和 `receiver_space_sync` 都为 `true`。旧单不会自动补传。临时跳过某一单时，告诉 Muse「这单不记录」。
+
+## 用手机验证
+
+在已接入的旁聊发一条新任务，然后打开原协作台。
+
+> 让 Codex 为周日的种子交换会写两行邀请语，给我完整正文和内容相同的 invite.txt 文件。
+
+核对任务列表里是否只新增了一条记录。展开详情查看提示词和进度，再到交付中心打开正文和文件。短任务可能很快结束，来不及看到中间状态。
+
+协作台由 Muse 按授权写入。Codex 完成后若手机缺少记录，先让 Codex 用 `history` 查原任务编号，避免重复派单。`space.state` 中的 `pending` 表示等待回读，`partial` 表示缺项或部分内容受保护，`reported` 表示 Muse 回报的版本、状态、字数和文件名匹配。详见[文件限制与隐私说明](docs/protocol.md)。
 
 ## 权限与卸载
 
-**请保持通信目录私有。** 任何能写入该目录的程序都能投递任务、伪造手机标记或回执。默认会话临时且只读，接收端可按任务编号保存新的文本文件。安装和分组脚本均不开启完全访问。升级保留本机既有配置。此前配置为 `full` 的电脑上，符合条件的任务可无需逐次审批地运行命令、修改文件和联网。两端仍使用各自的账号和在线模型。详见[通信与隐私说明](docs/protocol.md)。
+**请保持本机通信目录私有。** 有写入权限的程序可以投递任务、伪造手机标记或回执。默认会话只读。升级保留本机既有配置，包括 `full`。在该模式下，符合条件的任务可无需逐次审批地执行命令、修改文件和联网。请勿在任务中包含密钥或密码。
 
-卸载前暂停派发，等任务结束后关闭承载会话。执行以下命令后，本机历史与交付文件仍然保留。
+卸载前暂停派单，等运行中的任务结束并关闭承载插件的会话。以下命令会保留本机记录和文件。
 
 ```powershell
 codex plugin remove musepilot@musepilot-kit

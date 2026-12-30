@@ -59,6 +59,12 @@ class PluginTests(unittest.TestCase):
                    mode="task", origin="phone")
         atomic(self.root / "mail" / f"send-{key}.json", encode(msg))
 
+    def check_delivery(self, client, key):
+        # The file is published before the owner commits completion to the journal.
+        path = self.root / "deliveries" / key / "rows.csv"
+        self.until(lambda: path.is_file() and client.call("history", {"id": key})["status"] == "completed")
+        self.assertEqual(path.read_text(encoding="utf-8-sig"), "A,B\n2,4\n")
+
     def test_two_sessions_and_handover(self):
         b = self.client()
         self.assertFalse(self.first.call("status", {})["enabled"])
@@ -66,16 +72,15 @@ class PluginTests(unittest.TestCase):
         b.call("connect", {})
         self.assertNotEqual(bool(self.first.lock), bool(b.lock))
         self.send("sample123")
-        self.until(lambda: (self.root / "deliveries/sample123/rows.csv").exists())
+        self.check_delivery(b, "sample123")
         self.assertEqual(self.calls, ["sample123"])
-        self.assertEqual(b.call("history", {"id": "sample123"})["status"], "completed")
         owner = next(c for c in self.clients if c.lock)
         owner.close()
         self.clients.remove(owner)
         survivor, = self.clients
         self.until(lambda: survivor.lock)
         self.send("sample456")
-        self.until(lambda: (self.root / "deliveries/sample456/rows.csv").exists())
+        self.check_delivery(survivor, "sample456")
         self.assertEqual(self.calls, ["sample123", "sample456"])
 
     def test_removed_tool_cannot_create_a_page(self):
@@ -136,6 +141,19 @@ class PluginTests(unittest.TestCase):
         self.assertIsNone(b["next_offset"])
         self.assertEqual(self.first.status()["receiver_version"],server.VERSION)
         self.assertEqual(self.first.status()["task_access"],"isolated")
+
+    def test_space_opt_in_is_seen_across_sessions_without_a_new_job(self):
+        self.first.call("connect", {})
+        second = self.client()
+        self.assertFalse(second.call("status", {})["receiver_space_sync"])
+        for enabled in (True, False):
+            second.call("settings", {"space_sync": enabled})
+            self.until(lambda: self.first.status()["receiver_space_sync"] is enabled)
+            state = second.call("status", {})
+            self.assertIs(state["space_sync"], enabled)
+            self.assertIs(state["receiver_space_sync"], enabled)
+            self.assertEqual(state["tasks"], 0)
+        self.assertFalse(self.calls)
 
     def test_queue_and_cancel_from_second_session(self):
         self.first.call("connect", {})

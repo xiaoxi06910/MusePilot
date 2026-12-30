@@ -31,6 +31,9 @@ The private root is `%LOCALAPPDATA%\MusePilot`. Keep it out of version control, 
 | `mail/send-<id>.json` | One complete UTF-8 task / 原话与整理稿 |
 | `mail/reply-<id>.json` | Events, text, questions, file names and receipt / 状态与结果 |
 | `mail/ack-<id>.json` | Receipt with the reply’s token / 读回确认 |
+| `mail/space-<id>.json` | Private task and deliverables for Muse, after opt-in / 已授权手机单的协作台数据 |
+| `mail/synced-<id>.json` | Muse’s separate read-back report / 协作台回读结果 |
+| `space-sync.enabled` | Local opt-in, outside the mail folder / 本机开关，默认关闭 |
 | `mail/cancel-<id>.json` | Cancel by task ID / 取消请求 |
 | `tasks.sqlite` | Local journal including prompts and text attachments / 本地历史 |
 | `desktop.json`, `sidebar.json` | Optional local access policy and project binding / 本机权限和分组绑定 |
@@ -40,9 +43,19 @@ The private root is `%LOCALAPPDATA%\MusePilot`. Keep it out of version control, 
 
 The `board` tool reads the journal. It accepts a zero-based `offset` and `limit` from 1 to 100 (default 20). Follow `next_offset` until it is null. `mail/board.json` lists all rows in reverse creation order. Schema 1 includes `updated`, `counts` and `tasks`. Each row contains IDs, project, origin, mode, state, times, receipt, answer presence, file count and event codes with timestamps. Project names can be sensitive. The index excludes message bodies, filenames, receipt tokens and thread links. `has_answer` records any nonempty answer. `text_results` counts completed task-mode replies with an answer, no open question and no files. Muse should check the requested deliverable before listing a text draft in the Space. Check the receipt separately.
 
-接收端约每 10 秒更新一次心跳。发现任务索引或最近 50 条任务的回复文件缺失时，从本机历史重建。重启接收端会重建全部回复。该机制不能恢复已删除的数据库、成果原件或 Muse 私人空间。索引不含原话或提示词。授权后可通过 `history` 按编号核对详情。旁聊按接入约定跟踪约两分钟，超时后按原编号再查。心跳过期或查不到回复时将状态标为待核实。
+接收端约每 10 秒更新一次心跳。发现任务索引或最近 50 条任务的回复文件缺失时，从本机历史重建。重启接收端会重建全部回复。该机制不能恢复已删除的数据库、成果原件或 Muse 私人空间。索引不含原话或提示词。授权后可通过 `history` 按编号核对详情。自动跟进的手机单由 Muse 在本次任务中跟踪至终态和验收。其他任务通常跟踪约两分钟，超时后按原编号再查。心跳过期或查不到回复时将状态标为待核实。
 
 Use one designated private Muse Space for task records, projects and deliveries. Muse follows the Space and side-chat instructions within the permissions granted by the user. The plugin cannot watch or write to that Space directly. Check the selected Space, filters and access first. Obtain approval for the proposed restoration, preserve manual notes, update existing entries by ID and verify the result in Muse. Never re-run a task to repopulate a view.
+
+## Private Space updates · 私人协作台自动跟进
+
+Use `settings(space_sync=true)` only after the owner has designated a private Space, asked Muse to update and verify it, and approved storing full briefs and deliverables. Check both `space_sync` and `receiver_space_sync` in a new session. The receiver uses no cloud login. It prepares a JSON file in the mailbox. Muse must have working PC file tools and access to the original private Space. Enrollment is recorded at intake. It applies only to new phone-labeled jobs. Set `no_space` to true in a request to skip it. Disabling stops future exports and leaves prior records intact.
+
+The schema-1 packet contains the accepted original and prompt, a timeline keyed by task ID and event sequence, the latest answer, receipt status and deliveries. It omits input attachments, preferences, local thread links and receipt tokens. Small eligible UTF-8 outputs include their text. Binary and oversized outputs have local metadata only. A field marked `withheld` needs review. Automated checks cannot recognize every secret. Do not put secrets in tasks.
+
+Muse updates or creates one record per task ID, ignores older versions and reads back the saved data. The read-back file has `id`, `version`, `stage` (the task status), `prompt_chars`, `answer_chars` (Unicode code points, including whitespace), and `files` (names whose contents were saved). A matching report cannot prove text equality by length alone. Verify the actual Space for end-to-end checks. Only a report matching the current version while a turn is running sets `running_observed_at`.
+
+自动跟进只处理开启后的新手机单，支持“这单不记录”。请在原有私人协作台核对任务编号、完整提示词、执行事件、成稿和文件。验收回执与协作台回读分开。`pending` 表示等待本版回读，`partial` 表示有缺项，`reported` 表示 Muse 回报的版本、状态、字数和清单匹配。不能凭验收成功推断手机已看到成果。若 Muse 的跟进中断，应在下次相关交互按原编号补齐，不重复执行。
 
 ## Lifecycle · 任务流程
 

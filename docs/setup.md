@@ -38,9 +38,9 @@ codex plugin --help
 
 ## Upgrade
 
-Pause intake, let running jobs finish and close sessions hosting the old receiver. Back up the private data folder as a unit before changing versions. For a Git marketplace pinned to an older tag, run the removal commands in the README, then use the new install commands. For a local marketplace, use a clean copy of the new source at the original location and rerun `codex plugin add musepilot@musepilot-kit`. Reopen Codex and verify that `plugin_version` and the online `receiver_version` both say `0.3.0`. Review `task_access`, the queue and the phone filter before resuming. Ask Muse to reread the updated guide.
+Pause intake, let running jobs finish and close sessions hosting the old receiver. Back up the private data folder as a unit before changing versions. For a Git marketplace pinned to an older tag, run the removal commands in the README, then use the new install commands. For a local marketplace, use a clean copy of the new source at the original location and rerun `codex plugin add musepilot@musepilot-kit`. Reopen Codex and verify that `plugin_version` and the online `receiver_version` match the installed manifest. Review `task_access`, the queue and the phone filter before resuming. Ask Muse to reread the updated guide.
 
-升级前暂停派发，等任务结束，关闭承载旧插件的会话，整体备份私有数据目录。旧版若通过 Git 标签安装，按中文说明卸载插件和旧市场，再按新版命令安装。本地市场保留原路径，使用全新解压的源码，避免叠加解压残留旧文件，再运行插件安装命令。重开 Codex，核对插件版本与在线接收端版本均为 `0.3.0`，检查权限、队列和来源筛选，确认后恢复派发。让 Muse 重新读取本机接入约定。已有的 `full` 权限、暂停状态和历史会保留。
+升级前暂停派发，等任务结束，关闭承载旧插件的会话，整体备份私有数据目录。旧版若通过 Git 标签安装，按中文说明卸载插件和旧市场，再按新版命令安装。本地市场保留原路径，使用全新解压的源码，避免叠加解压残留旧文件，再运行插件安装命令。重开 Codex，核对插件版本与在线接收端版本均与已安装的版本一致，检查权限、队列和来源筛选，确认后恢复派发。让 Muse 重新读取本机接入约定。已有的 `full` 权限、暂停状态和历史会保留。
 
 ### Optional sidebar setup · 可选侧栏分组
 

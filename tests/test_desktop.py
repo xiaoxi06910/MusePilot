@@ -1,15 +1,20 @@
 """No real chats, commands or accounts: test both native desktop routes."""
 import json
+import os
 from pathlib import Path
 from queue import Queue
+import stat
 import tempfile
 import threading
 import time
+from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 import uuid
 
 import codex_io
 import desktop
+import engine
 from engine import Engine, atomic, encode, normalized
 
 
@@ -110,7 +115,78 @@ class DesktopTests(unittest.TestCase):
         (d/"readme.bin").write_bytes(b"\x00\x01")
         result = desktop.response(route,"已生成")
         self.assertEqual(result["files"], [{"name":"file.txt","content":"hi"}])
+        self.assertEqual(result["local_files"], [])
         self.assertFalse(desktop.response(route,"【需要确认】请说明用途")["files"])
+
+    def test_local_deliveries_are_metadata_only(self):
+        self.enable()
+        route = self.plan()
+        d = route["delivery"]
+        d.mkdir()
+        names = ["a.PDF", "b.docx", "c.xlsx", "d.pptx", "e.WPS", "f.png", "g.m4a", "h.mp4"]
+        for name in names:
+            (d / name).write_bytes(b"\0\1\2")
+        (d / "notes.md").write_bytes(b"A" * 50000)
+        with patch.object(engine, "read_text", side_effect=AssertionError("Unexpected content read")):
+            result = desktop.response(route, "完成")
+        self.assertEqual(result["files"], [])
+        self.assertEqual(result["local_files"], [dict(name=name, bytes=3) for name in names]
+                         + [dict(name="notes.md", bytes=50000)])
+        self.assertIn("仅在本机可用", result["answer"])
+        self.assertNotIn(str(d), result["answer"])
+        self.assertFalse(desktop.response(route, "【需要确认】请说明")["local_files"])
+        self.assertFalse(desktop.response(route | {"execute": False}, "只读")["local_files"])
+
+    def test_text_limits_leave_extra_files_local(self):
+        self.enable()
+        route = self.plan()
+        d = route["delivery"]
+        d.mkdir()
+        (d / "a.csv").write_bytes(b"\xef\xbb\xbf" + b"1" * (48 * 1024))
+        (d / "b.txt").write_bytes(b"2" * (48 * 1024))
+        (d / "c.txt").write_bytes(b"3")
+        (d / "d.txt").write_bytes(b"4" * (48 * 1024 + 1))
+        result = desktop.response(route, "完成")
+        self.assertEqual([f["name"] for f in result["files"]], ["a.csv", "b.txt"])
+        self.assertEqual(result["local_files"], [dict(name="c.txt", bytes=1),
+                                                  dict(name="d.txt", bytes=48 * 1024 + 1)])
+        for i in "abcde":
+            (d / (i + ".txt")).write_bytes(b"1")
+        result = desktop.response(route, "完成")
+        self.assertEqual(len(result["files"]), 4)
+        self.assertEqual([f["name"] for f in result["local_files"]], ["d.txt", "e.txt"])
+
+    def test_private_temp_linked_and_nested_outputs_are_not_disclosed(self):
+        self.enable()
+        route = self.plan()
+        d = route["delivery"]
+        d.mkdir()
+        for name in (".hidden.pdf", "~$draft.xlsx", "token.json", "desktop.json", "settings.json",
+                     "send-sample123.json", "space-sample123.json", "synced-sample123.json",
+                     "synced.error-sample123.json", "temp-report.pdf", "x.tmp.png", "hidden.mp4", "tempfile.pdf",
+                     "linked.png", "unknown.exe", "note.lnk", "credentials.backup.txt", "账号密码.xlsx"):
+            (d / name).write_bytes(b"private")
+        (d / "nested.pdf").mkdir()
+        (d / "nested.pdf" / "document.pdf").write_bytes(b"private")
+        outside = self.root / "external.pdf"
+        outside.write_bytes(b"private")
+        os.link(outside, d / "external.pdf")
+        flags = {"hidden.mp4": stat.FILE_ATTRIBUTE_HIDDEN, "tempfile.pdf": stat.FILE_ATTRIBUTE_TEMPORARY,
+                 "linked.png": stat.FILE_ATTRIBUTE_REPARSE_POINT}
+        original = Path.lstat
+
+        def attributes(path):
+            info = original(path)
+            if path.name in flags:
+                return SimpleNamespace(st_mode=info.st_mode, st_nlink=1, st_file_attributes=flags[path.name])
+            return info
+
+        with patch.object(Path, "lstat", attributes), patch.object(engine, "read_text", side_effect=AssertionError):
+            result = desktop.response(route, "完成")
+        self.assertEqual((result["files"], result["local_files"]), ([], []))
+        self.assertEqual(result["answer"], "完成")
+        for name in ("CON.pdf", "LPT1.csv", "AUX .png", "x.pdf:foo.png", "C:\\file.pdf", "../file.pdf"):
+            self.assertFalse(desktop._delivery_name(name), name)
 
     def test_queue_no_replay_or_raw_phone_text(self):
         self.enable()

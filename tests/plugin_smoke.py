@@ -92,6 +92,10 @@ def exercise(process, cwd):
     status = call(4, "status")
     require(status.get("online") is False and status.get("enabled") is False,
             "Fresh plugin should start offline with intake disabled")
+    manifest = json.loads((ROOT / "plugins/musepilot/plugin.json").read_text(encoding="utf-8"))
+    require(status.get("plugin_version") == manifest["version"], "Installed server version mismatch")
+    require(status.get("space_sync") is False and status.get("receiver_space_sync") is False
+            and call(7, "settings").get("space_sync") is False, "Private Space updates must be opt-in")
     require(call(5, "history").get("tasks") == [], "Fresh plugin should have no tasks")
     result = call(6, "board")
     require(result["schema"] == 1 and result["counts"]["tasks"] == 0, "Invalid blank board")

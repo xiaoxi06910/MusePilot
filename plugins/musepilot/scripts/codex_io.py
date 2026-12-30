@@ -156,7 +156,7 @@ def _session(cwd, timeout, cancel, data=None, mode=None, progress=None, language
     early = []
     try:
         write(id=1, method="initialize", params={
-            "clientInfo": {"name": "musepilot", "version": "0.3.0"},
+            "clientInfo": {"name": "musepilot", "version": "0.4.0"},
             "capabilities": {"experimentalApi": True},
         })
         expected = 1

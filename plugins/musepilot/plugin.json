@@ -1,14 +1,14 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "musepilot",
-  "version": "0.3.0",
-  "description": "Receive work from a Muse side chat in Codex and return results and receipts to Muse.",
+  "version": "0.4.0",
+  "description": "Hand off work from Muse to Codex and let Muse track prompts, progress and deliveries in a private Space.",
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "MusePilot",
-        "shortDescription": "Receive tasks from Muse and return results",
-        "longDescription": "Continue each project in Codex. With your permission, Muse can record results in the private Space you choose. 在 Muse 旁聊派单，Codex 按项目处理并回传，由 Muse 按授权更新私人协作台。",
+        "shortDescription": "Track Codex work in your private Muse Space",
+        "longDescription": "Send tasks from Muse to Codex. With your permission, Muse records prompts, progress and results in your private Space. 在手机上向 Muse 交代任务，Codex 按项目处理并回传，Muse 按授权更新私人协作台。",
         "developerName": "小西 | XiaoXi",
         "category": "Productivity",
         "capabilities": [
@@ -20,7 +20,7 @@
           "用 MusePilot 核对最近的派单和交付回执。",
           "Check whether MusePilot is receiving handoffs."
         ],
-        "brandColor": "#006A56",
+        "brandColor": "#5953FF",
         "composerIcon": "./assets/icon.png",
         "logo": "./assets/icon.png"
       }

@@ -1,61 +1,61 @@
+<img src="plugins/musepilot/assets/icon.png" width="72" height="72" alt="">
+
 # MusePilot
 
-[简体中文](README.zh-CN.md) · [Download the plugin](https://github.com/xiaoxi06910/MusePilot/releases/latest) · [Upgrade and troubleshooting](docs/setup.md#upgrade)
+[简体中文](README.zh-CN.md) · [Download v0.4.0](https://github.com/xiaoxi06910/MusePilot/releases/tag/v0.4.0) · [Upgrade](docs/setup.md#upgrade) · [Troubleshooting](docs/setup.md)
 
-**Give work to Muse in a side chat. Follow progress and review results in your private Muse Space.** MusePilot is a Windows Codex plugin. When you ask Muse to delegate work, it preserves your words, prepares a separate prompt and checks the Codex reply against the task ID. You can leave the copying to Muse.
+**Ask Muse on your phone. Follow progress in your private Muse Space.** Muse prepares the prompt, sends it to Codex on Windows and checks the result. Enable automatic updates to follow each task in one record.
 
-## Using Muse
-
-In a connected side chat, try “Ask Codex to draft a notice for the weekend market. Saturday’s opening moves from 9 to 10 a.m. The location stays the same. Just send me the draft. Don’t publish it.” Reuse the same project name when continuing the work. For a status check, use the original task ID.
-
-Choose one **private Muse Space** for your board. Authorize Muse to update the records and check what it saved.
-
-| View | What to look for |
+| In your Space | What you can check |
 |---|---|
-| Task history | The original wording and actual prompt you allowed Muse to save, progress, questions and receipts |
-| Projects | Related tasks and follow-ups for each project |
-| Deliveries | Verified text drafts, files and their sources |
-
-The plugin returns results through local files. Muse needs write access to the selected Space and must verify each update by reading it back. A completed task does not confirm a Space update or a phone notification. If a record is missing, check the original ID before considering a retry.
+| Tasks | Your original words, the full prompt sent to Codex, timestamped progress, questions and receipts |
+| Projects | Tasks and follow-ups grouped by project |
+| Deliveries | Completed drafts and small text files. Large and binary files stay on the PC. |
 
 ## Install in Codex
 
-You need Windows 10 or 11, Python 3.13 with `python` on PATH, a signed-in native Codex CLI with local plugins and isolated App Server threads, and Muse for Windows with permitted local file access. No third-party Python packages are required. For an existing installation, read the [upgrade steps](docs/setup.md#upgrade) first.
+Requires Windows 10 or 11, Python 3.13 on PATH as `python`, a signed-in native Codex CLI with plugin and App Server support, and Muse for Windows with local file access. No pip packages needed.
 
-Run the following commands in PowerShell.
+With Git installed, run these commands in PowerShell.
 
 ```powershell
-codex plugin marketplace add xiaoxi06910/MusePilot --ref v0.3.0
+codex plugin marketplace add xiaoxi06910/MusePilot --ref v0.4.0
 codex plugin add musepilot@musepilot-kit
 codex plugin list --marketplace musepilot-kit --json
 ```
 
-For a local copy, extract the release ZIP including the hidden `.agents` folder. Open PowerShell in the directory containing `.agents` and `plugins`. Use `codex plugin marketplace add .` in place of the first command and keep that directory in place.
+**ZIP install** — Extract the [release archive](https://github.com/xiaoxi06910/MusePilot/releases/tag/v0.4.0). In the folder containing `.agents` and `plugins`, replace the first command with `codex plugin marketplace add .` and run the remaining two. Keep that folder in place.
 
-To keep one Codex chat per project under **MUSE**, run the optional command below from the extracted repository before connecting. It creates or reuses a compatible sidebar group, enables read-only desktop chats and requires phone-labeled handoffs. Chats stay in Codex history. Existing chats are never migrated automatically.
-
-```powershell
-python -B plugins/musepilot/scripts/setup_desktop.py --language en
-```
+To group Codex chats under **MUSE**, optionally run `python -B plugins/musepilot/scripts/setup_desktop.py --language en` from the extracted folder before connecting. This keeps one chat per project in Codex history and requires phone-labeled handoffs.
 
 ## Connect once
 
-1. Open a new Codex session with the plugin enabled. Ask “Use MusePilot to check the connection, then connect Muse.” Incoming jobs can use your Codex allowance.
-2. Confirm the setup instructions in a dedicated Muse side chat. If your policy requires phone initiation, confirm there. Verify the random test string, matching response and receipt.
-3. Ask Muse to follow the [private Space guide](plugins/musepilot/muse/space.en.md) for your chosen Space. Reuse your existing board, specify what Muse may store and check that Muse can read back the matching record.
-4. Keep a hosting Codex session available. Closing the last one stops intake. A new session can resume pending jobs. Check uncertain results before retrying.
+1. **In a new Codex chat**, ask “Use MusePilot to check and connect Muse.” Keep this session open. Jobs use your Codex allowance.
+2. **On your phone**, send the returned setup message to a dedicated Muse side chat. Check that the test string, reply and receipt match.
+3. **In that side chat**, [review the instructions](plugins/musepilot/muse/space.en.md), name one private Space and say “Follow `SPACE.txt` in the MusePilot mailbox. For new phone tasks, save my request, full prompt, progress, reply and supported text files in this Space only. Read back each update.”
+4. **In Codex**, ask “Enable automatic Space updates for new MusePilot phone tasks and check status.” Verify `online`, `space_sync` and `receiver_space_sync` are all `true` in `status`. Updates are opt-in and leave older records intact. For a one-time exception tell Muse “Keep this task off the board.”
+
+## Test from your phone
+
+Submit a new task in the connected side chat, then open your Space.
+
+> Ask Codex to write a two-line invitation to a seed swap on Sunday. Include the full invitation and a matching invite.txt file.
+
+Check for one task, compare its prompt, look for progress while Codex is working, then open the reply and file in Deliveries. Short tasks can finish before you see an intermediate update.
+
+If something is missing, ask Codex to look up the **original task ID** with `history`. In `space.state`, `pending` awaits verification, `partial` indicates missing or withheld content, and `reported` means Muse returned matching status, version, text lengths and file names. See [file limits and privacy](docs/protocol.md).
 
 ## Permissions and removal
 
-**Keep the mailbox private.** Any process with write access can submit work, spoof a phone label or forge a receipt. Default sessions are temporary and read-only. The receiver can save new text files by task ID. Neither installation nor the grouping script grants full access. Upgrades preserve existing local settings. On a machine previously configured for `full`, eligible jobs can run commands, edit files and use the network without individual approvals. Both assistants use their own accounts and online models. See [privacy and protocol](docs/protocol.md).
+**Keep the local mailbox private.** Anyone with write access can submit tasks or forge a phone label or receipt. Sessions default to read-only. Upgrades preserve existing settings, including `full`, which lets eligible tasks run commands, edit files and access the network without per-command approval. Never include secrets in tasks.
 
-To remove the plugin, pause dispatch, let active jobs finish and close the hosting sessions. Run the commands below. Your local history and files remain on the computer.
+Pause intake, wait for active jobs to finish and close the hosting sessions before removing the plugin. These commands leave local records and files intact.
 
 ```powershell
 codex plugin remove musepilot@musepilot-kit
 codex plugin marketplace remove musepilot-kit
 ```
 
-[Development and checks](docs/setup.md) · [Changes](CHANGELOG.md) · [MIT](LICENSE)
+[Development and checks](docs/setup.md) · [Changelog](CHANGELOG.md) · [MIT](LICENSE)
 
 Independent community project. No affiliation with Meta or OpenAI. No Muse or Codex binary is distributed.
