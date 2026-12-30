@@ -1,10 +1,19 @@
-<img src="plugins/musepilot/assets/icon.png" width="72" height="72" alt="">
-
 # MusePilot
 
 [简体中文](README.zh-CN.md) · [Download v0.4.0](https://github.com/xiaoxi06910/MusePilot/releases/tag/v0.4.0) · [Upgrade](docs/setup.md#upgrade) · [Troubleshooting](docs/setup.md)
 
 **Ask Muse on your phone. Follow progress in your private Muse Space.** Muse prepares the prompt, sends it to Codex on Windows and checks the result. Enable automatic updates to follow each task in one record.
+
+https://github.com/user-attachments/assets/1767355f-9735-4725-9c8a-5845d043c839
+
+[Download the original video](https://github.com/xiaoxi06910/MusePilot/releases/download/v0.4.0/MusePilot-intro.mp4) · 27 seconds · 1080p at 60 fps · Simulated Chinese interface
+
+<details>
+<summary>Video cover</summary>
+
+[![MusePilot mobile handoff to Codex](docs/musepilot-cover.jpg)](https://github.com/xiaoxi06910/MusePilot/releases/download/v0.4.0/MusePilot-cover.jpg)
+
+</details>
 
 | In your Space | What you can check |
 |---|---|

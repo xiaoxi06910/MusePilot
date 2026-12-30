@@ -1,10 +1,19 @@
-<img src="plugins/musepilot/assets/icon.png" width="72" height="72" alt="">
-
 # MusePilot
 
 [English](README.md) · [下载 v0.4.0](https://github.com/xiaoxi06910/MusePilot/releases/tag/v0.4.0) · [升级指南](docs/setup.md#upgrade) · [常见问题](docs/setup.md)
 
 **手机上向 Muse 交代工作，在 Muse 私人协作台查看进度和成果。** Muse 保留你的原话，整理提示词，交给 Windows 上的 Codex 处理。开启自动跟进后，Muse 会按任务编号持续更新同一条记录。
+
+https://github.com/user-attachments/assets/1767355f-9735-4725-9c8a-5845d043c839
+
+[下载原画质视频](https://github.com/xiaoxi06910/MusePilot/releases/download/v0.4.0/MusePilot-intro.mp4) · 27 秒 · 1080p 60 帧 · 中文界面演绎
+
+<details>
+<summary>查看视频封面</summary>
+
+[![在 Muse 里，一句话派单。](docs/musepilot-cover.jpg)](https://github.com/xiaoxi06910/MusePilot/releases/download/v0.4.0/MusePilot-cover.jpg)
+
+</details>
 
 | 协作台视图 | 可以核对的内容 |
 |---|---|
