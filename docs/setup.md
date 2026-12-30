@@ -27,14 +27,26 @@ codex plugin --help
 
 在 Muse 中按[协作台说明](../plugins/musepilot/muse/space.zh-CN.md)指定或创建私人 Space。已有协作台就沿用原空间。明确允许保存的内容，请 Muse 写入后按任务编号读回核对。日常在旁聊交代工作，在这个空间查看任务记录、项目和交付。
 
+## Troubleshooting
+
+**已经派过单？先按原任务编号查进度，避免重复执行。** Ask Codex to check the original task ID with `history` before retrying.
+
 | 现象 / Symptom | 检查 / Check |
 |---|---|
-| 找不到插件 / Missing tool | 用 `codex plugin list --marketplace musepilot-kit --json` 核对 installed 和 enabled。Open a new session with the plugin enabled. |
-| 任务没出现 / No job | 接收端在线时 `index.json` 每 10 秒更新。Open a hosting session and use status. A heartbeat older than 30 seconds is stale. |
-| 提示 Python 不存在 / Python missing | 在启动 Codex 的环境里确认 `python --version`。Restart the client after fixing PATH. |
-| 只能在电脑看到回复 / No mobile alert | Muse 的回复和系统推送分别验证。Check the Muse chat and phone notification settings separately. |
-| 任务待核实 / Uncertain | 检查实际文件、事件和原任务编号。Never resubmit automatically. |
-| 协作台缺记录 / Missing Space entries | 核对当前空间、筛选条件和写入权限。Check the matching task ID and ask Muse to verify the saved entry. |
+| 找不到插件 / Missing plugin | 在安装命令的 `installed` 列表中确认 `enabled=true`，再开新会话。Check the plugin list, then open a new Codex chat. |
+| 提示 Python 不存在 / Python missing | 在启动 Codex 的环境里运行 `python --version`，确认是 3.13。Check the Python version and restart Codex after fixing PATH. |
+| 任务没出现 / No job | 保持插件会话开启，用 `status` 核对 `online=true` 和 `paused=false`。Keep a host session open and check both flags. A heartbeat older than 30 seconds is stale. |
+| 协作台缺记录 / Missing Space entry | 确认这是开启后的手机新单，核对原空间、筛选和读写权限。Check the original Space, filters and permissions. Both `space_sync` and `receiver_space_sync` must be true. |
+| 手机没弹通知 / No phone alert | 先确认 Muse 聊天中有回复，再查手机通知设置。Check the Muse chat and phone notification settings separately. |
+| 任务待核实 / Uncertain outcome | 核对原编号、执行事件和成果文件，不自动重派。Check the original ID, events and actual files. Do not resubmit automatically. |
+
+**协作台回读 / Space verification.** 在 `history` 里查看该任务的 `space.state`。任务完成和协作台同步是两件事。A completed task can still be waiting for Muse to save the record.
+
+- `pending` 还在等 Muse 回读。Muse has yet to confirm this version.
+- `partial` 有缺项或内容受保护。Some content is missing or withheld.
+- `reported` 版本、状态、字数和文件名匹配，正文仍以原空间为准。The reported version, status, text lengths and filenames match. Open the Space to verify the contents.
+
+反馈问题时，请只提供版本、脱敏后的状态和虚构示例。For [public issues](https://github.com/xiaoxi06910/MusePilot/issues), use a fictional example and omit real prompts, local paths, credentials and receipt codes.
 
 ## Upgrade
 
